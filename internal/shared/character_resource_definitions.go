@@ -27,6 +27,8 @@ type CharacterResourceDefinitions struct {
 	TitlebookCollection      []TitlebookCategoryResources `json:"titlebook_collection"`
 	Weapons                  []CharacterWeaponResources   `json:"weapons"`
 	SubweaponMasteries       []CharacterSubweaponMastery  `json:"subweapon_masteries,omitempty"`
+	EquipmentPartSetsKnown   bool                         `json:"equipment_part_sets_known"`
+	EquipmentPartSets        []EquipmentPartSetResources  `json:"equipment_part_sets,omitempty"`
 }
 
 // ResourceBonus contains only HP/MP and the primary attributes that feed them.
@@ -44,6 +46,8 @@ type characterResourceDefinitionsSnapshot struct {
 	subweaponMasteries map[int]CharacterSubweaponMastery
 	collectionKnown    bool
 	collection         [4]TitlebookCategoryResources
+	partSetsKnown      bool
+	partSets           map[int]EquipmentPartSetResources
 }
 
 var characterResourceDefinitions atomic.Pointer[characterResourceDefinitionsSnapshot]
@@ -65,6 +69,9 @@ func SetCharacterResourceDefinitions(definitions *CharacterResourceDefinitions) 
 		return err
 	}
 	if err := snapshot.setSubweaponMasteries(definitions.SubweaponMasteries); err != nil {
+		return err
+	}
+	if err := snapshot.setEquipmentPartSets(definitions); err != nil {
 		return err
 	}
 	for _, effect := range definitions.TitlebookDefault {
