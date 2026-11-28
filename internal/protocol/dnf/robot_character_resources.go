@@ -274,10 +274,9 @@ func (r *RobotVo) partySkillMPCostUnsafe(candidate partySkillCandidate) (int32, 
 	if !candidate.mpRules.Known {
 		return base, !r.characterBaseInfo.known
 	}
-	if candidate.mpRules.CommandReductionPermille > 0 {
-		// Runtime command mode is not carried by the observed state packets.
-		return 0, false
-	}
+	// Robot emits direct skill states, without the native input-command
+	// recognizer. Like a hotkey cast (command flag zero), it pays the normal
+	// cost even when the definition offers a command-input discount.
 	r.initializeCharacterResourcesUnsafe()
 	if r.characterBaseInfo.known && (!r.characterResources.equipmentComplete || r.characterResources.equipmentSkillMPUnknown) {
 		return 0, false
@@ -300,17 +299,27 @@ func (r *RobotVo) partySkillMPCostUnsafe(candidate partySkillCandidate) (int32, 
 	}
 	base = int32(cost)
 	rate := float32(1)
+	if r.partySkillJob == 2 || r.partySkillJob == 5 {
+		if r.characterBaseInfo.known && !r.partySkillInfoKnown {
+			return 0, false
+		}
+		var known bool
+		rate, known = shared.SubweaponMasteryMPRate(r.partySkillJob, int(candidate.skillIndex), int(r.partySkillLevels[21]))
+		if !known {
+			return 0, false
+		}
+	}
 	switch candidate.mpRules.WeaponEffect {
 	case 0:
 	case 1, 2:
 		if !r.characterResources.equipmentComplete || !r.characterResources.weaponTypeKnown {
 			return 0, false
 		}
-		var known bool
-		rate, known = shared.CharacterWeaponMPRate(r.partySkillJob, r.characterResources.weaponType, candidate.mpRules.WeaponEffect)
+		weaponRate, known := shared.CharacterWeaponMPRate(r.partySkillJob, r.characterResources.weaponType, candidate.mpRules.WeaponEffect)
 		if !known {
 			return 0, false
 		}
+		rate = float32(rate * weaponRate)
 	default:
 		return 0, false
 	}

@@ -107,7 +107,7 @@ func TestPostLoginUnknownSkillInputsDoNotCast(t *testing.T) {
 		{"missing base table", partySkillCandidate{mpRules: shared.SkillMPRules{Known: true}}, true},
 		{"unknown definition rules", partySkillCandidate{baseMPByLevel: []int{6}}, true},
 		{"unknown current MP", partySkillCandidate{baseMPByLevel: []int{6}, mpRules: shared.SkillMPRules{Known: true}}, false},
-		{"unknown command mode", partySkillCandidate{baseMPByLevel: []int{6}, mpRules: shared.SkillMPRules{Known: true, CommandReductionPermille: 20}}, true},
+		{"command discount with missing equipment", partySkillCandidate{baseMPByLevel: []int{6}, mpRules: shared.SkillMPRules{Known: true, CommandReductionPermille: 20}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			now := time.Now()

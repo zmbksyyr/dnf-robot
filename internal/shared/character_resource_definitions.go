@@ -26,6 +26,7 @@ type CharacterResourceDefinitions struct {
 	TitlebookCollectionKnown bool                         `json:"titlebook_collection_known"`
 	TitlebookCollection      []TitlebookCategoryResources `json:"titlebook_collection"`
 	Weapons                  []CharacterWeaponResources   `json:"weapons"`
+	SubweaponMasteries       []CharacterSubweaponMastery  `json:"subweapon_masteries,omitempty"`
 }
 
 // ResourceBonus contains only HP/MP and the primary attributes that feed them.
@@ -36,12 +37,13 @@ type ResourceBonus struct {
 }
 
 type characterResourceDefinitionsSnapshot struct {
-	defaultKnown    bool
-	defaultBonus    ResourceBonus
-	defaultEffects  []ResourceEffect
-	weapons         map[int][][4]float32
-	collectionKnown bool
-	collection      [4]TitlebookCategoryResources
+	defaultKnown       bool
+	defaultBonus       ResourceBonus
+	defaultEffects     []ResourceEffect
+	weapons            map[int][][4]float32
+	subweaponMasteries map[int]CharacterSubweaponMastery
+	collectionKnown    bool
+	collection         [4]TitlebookCategoryResources
 }
 
 var characterResourceDefinitions atomic.Pointer[characterResourceDefinitionsSnapshot]
@@ -60,6 +62,9 @@ func SetCharacterResourceDefinitions(definitions *CharacterResourceDefinitions) 
 	}
 	snapshot := &characterResourceDefinitionsSnapshot{defaultKnown: definitions.TitlebookDefaultKnown, weapons: make(map[int][][4]float32)}
 	if err := snapshot.setTitlebookCollection(definitions); err != nil {
+		return err
+	}
+	if err := snapshot.setSubweaponMasteries(definitions.SubweaponMasteries); err != nil {
 		return err
 	}
 	for _, effect := range definitions.TitlebookDefault {

@@ -29,8 +29,8 @@ type pvfManifest struct {
 	Runtime           interface{} `json:"runtime,omitempty"`
 }
 
-// Version 30 retains unconditional equipment skill MP options and uncertainty.
-const pvfExportVersion = 30
+// Version 31 retains dungeon MP-reduction data for gunner subweapon mastery.
+const pvfExportVersion = 31
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16
