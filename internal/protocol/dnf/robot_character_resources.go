@@ -184,8 +184,8 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 			}
 		}
 	}
-	// USERINFO ordinary-equipment slot 11 is the title (global slot 21).
-	effects, defaultKnown, collectionKnown := shared.TitlebookResourceEffects(occupied, info.equipment.itemID(21))
+	// USERINFO uses global slots: title 11, magic stone 21.
+	effects, defaultKnown, collectionKnown := shared.TitlebookResourceEffects(occupied, info.equipment.itemID(11))
 	pool.titlebookDefaultKnown, pool.titlebookCollectionKnown = defaultKnown, collectionKnown
 	if defaultKnown {
 		// Apply percentages sequentially, starting with the existing bank's
