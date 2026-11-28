@@ -13,6 +13,19 @@ type EquipmentResources struct {
 	MPRate   float32                `json:"mp_rate,omitempty"`
 	Options  []ResourceStats        `json:"options,omitempty"`
 	Sets     []EquipmentResourceSet `json:"sets,omitempty"`
+	SkillMP  []EquipmentSkillMP     `json:"skill_mp,omitempty"`
+	// Conditional/set skill-data entries need inputs not carried by USERINFO.
+	// Do not silently treat an unresolved MP entry as zero.
+	SkillMPUnknown bool `json:"skill_mp_unknown,omitempty"`
+}
+
+// EquipmentSkillMP is an unconditional [skill data up] MP entry. The native
+// payment passes flat entries before the weapon rate and percentages after it.
+type EquipmentSkillMP struct {
+	Job     int  `json:"job"`
+	Skill   int  `json:"skill"`
+	Percent bool `json:"percent,omitempty"`
+	Value   int  `json:"value"`
 }
 
 type ResourceStats struct {

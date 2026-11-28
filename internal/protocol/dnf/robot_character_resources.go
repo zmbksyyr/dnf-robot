@@ -3,6 +3,7 @@ package dnf
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"strings"
 
 	foundationlog "robot/internal/foundation/log"
@@ -32,6 +33,8 @@ type characterResourcePool struct {
 	weaponType                  int
 	weaponTypeKnown             bool
 	equipmentComplete           bool
+	equipmentSkillMP            [26][]shared.EquipmentSkillMP
+	equipmentSkillMPUnknown     bool
 	equipmentSource             characterBasicInfo
 	equipmentLevel              characterLevelInfo
 	equipmentJob                int
@@ -49,6 +52,8 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	pool.titlebookDefaultKnown = false
 	pool.titlebookCollectionKnown = false
 	pool.definitionHP, pool.definitionMP = 0, 0
+	pool.equipmentSkillMP = [26][]shared.EquipmentSkillMP{}
+	pool.equipmentSkillMPUnknown = false
 	if !info.known || !info.equipment.known || !r.characterLevel.known || !r.partySkillLoaded {
 		return
 	}
@@ -105,6 +110,8 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		}
 		equipped[id] = true
 		res := item.Resources
+		pool.equipmentSkillMP[slot] = res.SkillMP
+		pool.equipmentSkillMPUnknown = pool.equipmentSkillMPUnknown || res.SkillMPUnknown
 		add(shared.ResourceStats{HP: res.HP, MP: res.MP, Vitality: res.Vitality, Spirit: res.Spirit, HPRate: res.HPRate, MPRate: res.MPRate})
 		if slot < 10 && len(res.Options) > 0 {
 			// Avatars use the enchant DWORD for their one-based selected
@@ -271,20 +278,62 @@ func (r *RobotVo) partySkillMPCostUnsafe(candidate partySkillCandidate) (int32, 
 		// Runtime command mode is not carried by the observed state packets.
 		return 0, false
 	}
+	r.initializeCharacterResourcesUnsafe()
+	if r.characterBaseInfo.known && (!r.characterResources.equipmentComplete || r.characterResources.equipmentSkillMPUnknown) {
+		return 0, false
+	}
+	// Native 0x911160 visits each of 26 equipped items in slot order. Flat
+	// additions (pass 1) precede the weapon multiplier and truncation; pass 0
+	// applies each item's summed percentages, rounding to float32 per item.
+	cost := float32(base)
+	for _, options := range r.characterResources.equipmentSkillMP {
+		var flat int32
+		for _, option := range options {
+			if (option.Job == r.partySkillJob || option.Job == 11) && option.Skill == int(candidate.skillIndex) && !option.Percent {
+				flat += int32(option.Value)
+			}
+		}
+		cost = float32(float64(cost) + float64(flat))
+	}
+	if cost < 0 || float64(cost) >= math.MaxInt32 {
+		return 0, false
+	}
+	base = int32(cost)
+	rate := float32(1)
 	switch candidate.mpRules.WeaponEffect {
 	case 0:
-		return base, true
 	case 1, 2:
-		r.initializeCharacterResourcesUnsafe()
 		if !r.characterResources.equipmentComplete || !r.characterResources.weaponTypeKnown {
 			return 0, false
 		}
-		rate, known := shared.CharacterWeaponMPRate(r.partySkillJob, r.characterResources.weaponType, candidate.mpRules.WeaponEffect)
+		var known bool
+		rate, known = shared.CharacterWeaponMPRate(r.partySkillJob, r.characterResources.weaponType, candidate.mpRules.WeaponEffect)
 		if !known {
 			return 0, false
 		}
-		return int32(float32(base) * rate), true
 	default:
 		return 0, false
 	}
+	cost = float32(base) * rate
+	if cost < 0 || float64(cost) >= math.MaxInt32 {
+		return 0, false
+	}
+	cost = float32(int32(cost))
+	for _, options := range r.characterResources.equipmentSkillMP {
+		var percent int32
+		for _, option := range options {
+			if (option.Job == r.partySkillJob || option.Job == 11) && option.Skill == int(candidate.skillIndex) && option.Percent {
+				percent += int32(option.Value)
+			}
+		}
+		if percent != 0 {
+			contribution := float32(float32(percent) * float32(0.01))
+			contribution = float32(contribution * cost)
+			cost = float32(cost + contribution)
+		}
+	}
+	if cost < 0 || float64(cost) >= math.MaxInt32 {
+		return 0, false
+	}
+	return int32(cost), true
 }

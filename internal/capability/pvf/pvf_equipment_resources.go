@@ -16,6 +16,7 @@ func equipmentResources(body string) *shared.EquipmentResources {
 		}
 	}
 	out := &shared.EquipmentResources{}
+	out.SkillMP, out.SkillMPUnknown = equipmentSkillMP(tokens)
 	var base shared.ResourceStats
 	var stack []string
 	setIndex := -1
