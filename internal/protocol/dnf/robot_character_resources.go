@@ -34,11 +34,9 @@ type characterResourcePool struct {
 	weaponTypeKnown             bool
 	equipmentComplete           bool
 	equipmentSkillMP            [26][]shared.EquipmentSkillMP
-	// Global equipment-part-set abilities are resolved only after each
-	// equipped item's native part-set references and eligibility are known.
-	// Keep them separate from per-item options so the payment path can retain
-	// the native flat-then-rate ordering without inventing a slot owner.
-	equipmentPartSetSkillMP []shared.EquipmentSkillMP
+	// A part-set's exact suffix count selects the secondary definition for
+	// this slot. Native payment visits primary then secondary in each slot.
+	equipmentPartSetSkillMP [26][]shared.EquipmentSkillMP
 	equipmentSkillMPUnknown bool
 	equipmentSource         characterBasicInfo
 	equipmentLevel          characterLevelInfo
@@ -58,7 +56,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	pool.titlebookCollectionKnown = false
 	pool.definitionHP, pool.definitionMP = 0, 0
 	pool.equipmentSkillMP = [26][]shared.EquipmentSkillMP{}
-	pool.equipmentPartSetSkillMP = nil
+	pool.equipmentPartSetSkillMP = [26][]shared.EquipmentSkillMP{}
 	pool.equipmentSkillMPUnknown = false
 	if !info.known || !info.equipment.known || !r.characterLevel.known || !r.partySkillLoaded {
 		return
@@ -70,7 +68,10 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	hpRate, mpRate := float32(1), float32(1)
 	equipped := make(map[int]bool)
 	partSetCounts := make(map[int]int)
-	partSetOrder := make([]int, 0, 4)
+	var partSetBySlot [26]int
+	for slot := range partSetBySlot {
+		partSetBySlot[slot] = -1
+	}
 	partSetUnknown := false
 	var sets []shared.EquipmentResourceSet
 	weaponType, weaponTypeKnown := 0, false
@@ -129,9 +130,10 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 				continue
 			}
 			seenPartSets[index] = true
-			if _, present := partSetCounts[index]; !present {
-				partSetOrder = append(partSetOrder, index)
+			if index < 0 {
+				partSetUnknown = true
 			}
+			partSetBySlot[slot] = index
 			partSetCounts[index]++
 		}
 		if len(seenPartSets) > 1 {
@@ -176,8 +178,14 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		if !shared.EquipmentPartSetsKnown() {
 			partSetUnknown = true
 		} else {
-			for _, index := range partSetOrder {
+			for slot, index := range partSetBySlot {
+				if index < 0 {
+					continue
+				}
 				count := partSetCounts[index]
+				// The native lookup counts matching items from this slot onward
+				// and selects one exact key for this secondary definition.
+				partSetCounts[index]--
 				set, ok := shared.EquipmentPartSet(index)
 				if !ok {
 					partSetUnknown = true
@@ -192,14 +200,14 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 						}
 						continue
 					}
-					if count < ability.Pieces {
+					if count != ability.Pieces {
 						continue
 					}
 					if ability.SkillMPUnknown {
 						partSetUnknown = true
 						continue
 					}
-					pool.equipmentPartSetSkillMP = append(pool.equipmentPartSetSkillMP, ability.SkillMP...)
+					pool.equipmentPartSetSkillMP[slot] = ability.SkillMP
 				}
 			}
 		}
@@ -344,24 +352,11 @@ func (r *RobotVo) partySkillMPCostUnsafe(candidate partySkillCandidate) (int32, 
 	if r.characterBaseInfo.known && (!r.characterResources.equipmentComplete || r.characterResources.equipmentSkillMPUnknown) {
 		return 0, false
 	}
-	// Native 0x911160 visits each of 26 equipped items in slot order. Flat
-	// additions (pass 1) precede the weapon multiplier and truncation; pass 0
-	// applies each item's summed percentages, rounding to float32 per item.
-	cost := float32(base)
-	for _, options := range r.characterResources.equipmentSkillMP {
-		var flat int32
-		for _, option := range options {
-			if (option.Job == r.partySkillJob || option.Job == 11) && option.Skill == int(candidate.skillIndex) && !option.Percent {
-				flat += int32(option.Value)
-			}
-		}
-		cost = float32(float64(cost) + float64(flat))
-	}
-	for _, option := range r.characterResources.equipmentPartSetSkillMP {
-		if (option.Job == r.partySkillJob || option.Job == 11) && option.Skill == int(candidate.skillIndex) && !option.Percent {
-			cost = float32(float64(cost) + float64(option.Value))
-		}
-	}
+	// Native 0x911160 visits primary then secondary in each of 26 slots,
+	// summing matching rows within each definition before a float32 store.
+	// Flat pass 1 precedes the weapon multiplier and truncation; percentage
+	// pass 0 follows them.
+	cost := r.applyEquipmentSkillMPUnsafe(float32(base), candidate.skillIndex, false)
 	if cost < 0 || float64(cost) >= math.MaxInt32 {
 		return 0, false
 	}
@@ -396,28 +391,30 @@ func (r *RobotVo) partySkillMPCostUnsafe(candidate partySkillCandidate) (int32, 
 		return 0, false
 	}
 	cost = float32(int32(cost))
-	for _, options := range r.characterResources.equipmentSkillMP {
-		var percent int32
-		for _, option := range options {
-			if (option.Job == r.partySkillJob || option.Job == 11) && option.Skill == int(candidate.skillIndex) && option.Percent {
-				percent += int32(option.Value)
-			}
-		}
-		if percent != 0 {
-			contribution := float32(float32(percent) * float32(0.01))
-			contribution = float32(contribution * cost)
-			cost = float32(cost + contribution)
-		}
-	}
-	for _, option := range r.characterResources.equipmentPartSetSkillMP {
-		if (option.Job == r.partySkillJob || option.Job == 11) && option.Skill == int(candidate.skillIndex) && option.Percent {
-			contribution := float32(float32(option.Value) * float32(0.01))
-			contribution = float32(contribution * cost)
-			cost = float32(cost + contribution)
-		}
-	}
+	cost = r.applyEquipmentSkillMPUnsafe(cost, candidate.skillIndex, true)
 	if cost < 0 || float64(cost) >= math.MaxInt32 {
 		return 0, false
 	}
 	return int32(cost), true
+}
+
+func (r *RobotVo) applyEquipmentSkillMPUnsafe(cost float32, skill byte, percent bool) float32 {
+	for slot, primary := range r.characterResources.equipmentSkillMP {
+		for _, options := range [2][]shared.EquipmentSkillMP{primary, r.characterResources.equipmentPartSetSkillMP[slot]} {
+			var sum int32
+			for _, option := range options {
+				if (option.Job == r.partySkillJob || option.Job == 11) && option.Skill == int(skill) && option.Percent == percent {
+					sum += int32(option.Value)
+				}
+			}
+			if percent {
+				contribution := float32(float32(sum) * float32(0.01))
+				contribution = float32(contribution * cost)
+				cost = float32(cost + contribution)
+			} else {
+				cost = float32(float64(cost) + float64(sum))
+			}
+		}
+	}
+	return cost
 }
