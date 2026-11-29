@@ -25,7 +25,7 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 		if r.State == StateRun && packet.flag == 0 {
 			if _, _, _, err := parseRecvPacket(r.Cipher, packet.data, packet.isAnti); err == nil {
 				r.partyDungeonLoading = true
-				r.reportPartyLoadingUnsafe(time.Now())
+				r.reportPartyLoadingUnsafe(time.Now(), packet.typ)
 			}
 		}
 	case 28, 29:
@@ -57,15 +57,7 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 			r.partyDungeonWorld.objectives = shared.DungeonObjectsForMap(mapID)
 			foundationlog.Robotf("[PARTY_DUNGEON_ROOM] uid=%d map=%d objectives=%d\n", r.UID, mapID, len(r.partyDungeonWorld.objectives))
 		}
-		pkt, err := buildSendPacket(40, uint16(r.PacketID), buildFinishLoadingPayload(0, 0), r.Cipher)
-		r.PacketID++
-		if err != nil {
-			foundationlog.Robotf("[DUNGEON_FINISH_LOADING_BUILD_ERROR] uid=%d source_type=%d err=%v\n", r.UID, packet.typ, err)
-		} else if !r.sendRaw(pkt) {
-			foundationlog.Robotf("[DUNGEON_FINISH_LOADING_SEND_ERROR] uid=%d source_type=%d\n", r.UID, packet.typ)
-		} else if partyDebugEnabled() {
-			recordPartyDebugPacket(r.UID, 0, "TX", "GAME", "DUNGEON_NOTIFY", "SENT", fmt.Sprintf("finish-loading source_type=%d command=40", packet.typ), pkt)
-		}
+		r.sendPartyFinishLoadingUnsafe(packet.typ)
 
 	case 30:
 		if r.State != StateRun || packet.flag != 0 || packet.size < 15 || !r.partyDungeonLoading || r.partyDungeonEnteredAt.IsZero() {
@@ -123,7 +115,7 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 		}
 		// A dungeon selection is only accepted once every member has reported its
 		// loading screen as finished, so a member that learns about the party reports it.
-		r.reportPartyLoadingUnsafe(time.Now())
+		r.reportPartyLoadingUnsafe(time.Now(), packet.typ)
 		clears, source, err := partyInfoPacketClearsParty(r.Cipher, packet.data, packet.isAnti)
 		if err != nil {
 			recordPartyDebugPacket(r.UID, 0, "RX", "GAME", "PARTY_INFO_PARSE", "FAIL", err.Error(), packet.data)
@@ -298,17 +290,42 @@ func tracePartyIPInfo(uid uint32, self partyIPPeer, peers []partyIPPeer) {
 
 // reportPartyLoadingUnsafe tells the server this member has finished loading,
 // which is what the leader's dungeon selection waits for.
-func (r *RobotVo) reportPartyLoadingUnsafe(now time.Time) {
+func (r *RobotVo) reportPartyLoadingUnsafe(now time.Time, sourceType uint16) {
 	if now.Before(r.partyLoadingReportAt) {
+		if partyDebugEnabled() {
+			recordPartyDebugPacket(r.UID, 0, "--", "GAME", "DUNGEON_NOTIFY", "SKIP",
+				fmt.Sprintf("finish-loading source_type=%d command=40 throttled", sourceType), nil)
+		}
 		return
 	}
 	r.partyLoadingReportAt = now.Add(2 * time.Second)
-	pkt, err := buildSendPacket(40, uint16(r.PacketID), buildFinishLoadingPayload(0, 0), r.Cipher)
-	if err != nil {
-		return
-	}
-	r.PacketID++
-	if r.sendRaw(pkt) {
+	if r.sendPartyFinishLoadingUnsafe(sourceType) {
 		foundationlog.Robotf("[PARTY_LOADING_REPORTED] uid=%d\n", r.UID)
 	}
+}
+
+func (r *RobotVo) sendPartyFinishLoadingUnsafe(sourceType uint16) bool {
+	pkt, err := buildSendPacket(40, uint16(r.PacketID), buildFinishLoadingPayload(0, 0), r.Cipher)
+	r.PacketID++
+	if err != nil {
+		foundationlog.Robotf("[DUNGEON_FINISH_LOADING_BUILD_ERROR] uid=%d source_type=%d err=%v\n", r.UID, sourceType, err)
+		if partyDebugEnabled() {
+			recordPartyDebugPacket(r.UID, 0, "--", "GAME", "DUNGEON_NOTIFY", "FAIL",
+				fmt.Sprintf("finish-loading source_type=%d command=40 build-error=%v", sourceType, err), nil)
+		}
+		return false
+	}
+	if !r.sendRaw(pkt) {
+		foundationlog.Robotf("[DUNGEON_FINISH_LOADING_SEND_ERROR] uid=%d source_type=%d\n", r.UID, sourceType)
+		if partyDebugEnabled() {
+			recordPartyDebugPacket(r.UID, 0, "--", "GAME", "DUNGEON_NOTIFY", "FAIL",
+				fmt.Sprintf("finish-loading source_type=%d command=40 send-error", sourceType), pkt)
+		}
+		return false
+	}
+	if partyDebugEnabled() {
+		recordPartyDebugPacket(r.UID, 0, "TX", "GAME", "DUNGEON_NOTIFY", "SENT",
+			fmt.Sprintf("finish-loading source_type=%d command=40", sourceType), pkt)
+	}
+	return true
 }

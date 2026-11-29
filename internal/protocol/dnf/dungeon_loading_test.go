@@ -2,9 +2,14 @@ package dnf
 
 import (
 	"bytes"
+	"compress/zlib"
+	"encoding/base64"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"net"
 	"robot/internal/protocol/dnf/crypt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -22,11 +27,16 @@ func TestDungeonLoadingNotificationSendsFinishLoading(t *testing.T) {
 		name       string
 		packetType uint16
 	}{
+		{name: "party info", packetType: 9},
+		{name: "dungeon selection", packetType: 27},
 		{name: "dungeon info", packetType: 28},
 		{name: "start map", packetType: 29},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			StopPartyDebug()
+			StartPartyDebug()
+			t.Cleanup(func() { StopPartyDebug() })
 			cipher := crypt.NewDNFCipher()
 			if err := cipher.Initialize(make([]byte, 334)); err != nil {
 				t.Fatalf("initialize cipher: %v", err)
@@ -35,11 +45,29 @@ func TestDungeonLoadingNotificationSendsFinishLoading(t *testing.T) {
 			defer robotConn.Close()
 			defer peerConn.Close()
 
-			vo := &RobotVo{State: StateRun, Cipher: cipher, Conn: robotConn, PacketID: 7}
+			vo := &RobotVo{UID: 17000002, State: StateRun, Cipher: cipher, Conn: robotConn, PacketID: 7}
+			if tt.packetType == 28 || tt.packetType == 29 {
+				// Room loading must still send immediately after a party report.
+				vo.partyLoadingReportAt = time.Now().Add(time.Minute)
+			}
 			packet := make([]byte, 32)
 			binary.LittleEndian.PutUint16(packet[1:3], tt.packetType)
 			binary.LittleEndian.PutUint32(packet[3:7], uint32(len(packet)))
 			copy(packet[15:], []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17})
+			if tt.packetType == 9 {
+				var compressed bytes.Buffer
+				writer := zlib.NewWriter(&compressed)
+				if _, err := writer.Write(mustPartyHex(t, "0100220002ffffff486b01ffffffffffff00010000005887dd13")); err != nil {
+					t.Fatal(err)
+				}
+				if err := writer.Close(); err != nil {
+					t.Fatal(err)
+				}
+				packet = makeEncryptedPartyRecvPacket(t, cipher, 9, padPartyBlock(compressed.Bytes()))
+			}
+			if tt.packetType == 27 {
+				packet = makeEncryptedPartyRecvPacket(t, cipher, 27, mustPartyHex(t, "0100000000029c01009d010000000000009e7966990000000000000000000000"))
+			}
 			if tt.packetType == 29 {
 				packet = makeEncryptedPartyRecvPacket(t, cipher, 29, mustPartyHex(t, capturedRoomBody))
 			}
@@ -55,11 +83,41 @@ func TestDungeonLoadingNotificationSendsFinishLoading(t *testing.T) {
 			select {
 			case got := <-gotCh:
 				assertFinishLoadingPacket(t, cipher, got, 7)
+				report := strings.Join(StopPartyDebug().ReportLines, "\n")
+				want := fmt.Sprintf("TX finish-loading source_type=%d command=40 B64[%d]=%s", tt.packetType, len(got), base64.RawStdEncoding.EncodeToString(got))
+				if !strings.Contains(report, want) {
+					t.Fatalf("successful loading send missing from debug report: want %q\n%s", want, report)
+				}
 			case <-time.After(time.Second):
 				t.Fatal("finish-loading packet was not sent")
 			}
 			if vo.PacketID != 8 {
 				t.Fatalf("next packet id = %d, want 8", vo.PacketID)
+			}
+		})
+	}
+}
+
+func TestDungeonLoadingDebugDoesNotClaimUnsentPacket(t *testing.T) {
+	for _, throttled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("throttled=%t", throttled), func(t *testing.T) {
+			StopPartyDebug()
+			StartPartyDebug()
+			t.Cleanup(func() { StopPartyDebug() })
+			conn := &captureSessionConn{writeErr: errors.New("write failed")}
+			vo := &RobotVo{UID: 17000002, State: StateRun, Cipher: newPartyTestCipher(t), Conn: conn, PacketID: 7}
+			want, nextID := "send-error", uint32(8)
+			if throttled {
+				vo.partyLoadingReportAt = time.Now().Add(time.Minute)
+				want, nextID = "throttled", 7
+			}
+			vo.parsePacket(makeEncryptedPartyRecvPacket(t, vo.Cipher, 27, make([]byte, 32)))
+			report := strings.Join(StopPartyDebug().ReportLines, "\n")
+			if !strings.Contains(report, "-- finish-loading source_type=27 command=40 "+want) || strings.Contains(report, "TX finish-loading") {
+				t.Fatalf("unsent packet was not distinguished: %s", report)
+			}
+			if len(conn.written) != 0 || vo.PacketID != nextID {
+				t.Fatalf("unexpected write/sequence: written=%x next=%d want=%d", conn.written, vo.PacketID, nextID)
 			}
 		})
 	}

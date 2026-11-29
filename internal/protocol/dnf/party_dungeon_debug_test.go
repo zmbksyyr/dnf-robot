@@ -11,7 +11,7 @@ func TestDungeonDebugRetainsDamageBesideStateAndSkipsEmptyHeartbeat(t *testing.T
 	StopPartyDebug()
 	StartPartyDebug()
 	t.Cleanup(func() { StopPartyDebug() })
-	r := &RobotVo{UID: 17000002}
+	r := &RobotVo{UID: 17000002, partyDungeonEnteredAt: time.Now()}
 	heartbeat := []byte{2, 39, 0, 1, 0, 0, 0, 0x7e, 0x7e, 0x7e, 0x7e}
 	for i := 0; i < 100; i++ {
 		heartbeat[4] = byte(i)
@@ -30,6 +30,33 @@ func TestDungeonDebugRetainsDamageBesideStateAndSkipsEmptyHeartbeat(t *testing.T
 	}
 	if result.EventCount != 2 || strings.Contains(report, "command=39") {
 		t.Fatalf("empty heartbeats displaced evidence: %+v", result)
+	}
+}
+
+func TestDungeonLoadingDebugCapturesPreparationWithoutApplyingRoomState(t *testing.T) {
+	StopPartyDebug()
+	StartPartyDebug()
+	t.Cleanup(func() { StopPartyDebug() })
+	r := &RobotVo{UID: 17000002}
+	r.partySelfPeer = partyIPPeer{uniqueID: 1, slot: 1, slotKnown: true}
+	peer := partyIPPeer{uniqueID: 2, slot: 0, slotKnown: true, accID: 18000000}
+	// Original dual-client capture, before TCP28/29. These were previously
+	// dropped from diagnostics together with pre-room actor events.
+	list := mustPartyHex(t, "0202000c406ef7787e757e727e737e707e717e6f7e7e7e7e7e")
+	selection := mustPartyHex(t, "0103001bfbd2d87e7c")
+	damage := dungeonDamageBody(t, dungeonDamageCaptures[0].plain)
+	replies := r.buildPartyTQOSRepliesUnsafe(buildPartyReliablePacket(848, 0, 0, [][]byte{list, selection, damage}), 1, peer)
+	if len(replies) != 1 || len(r.partyDungeonWorld.actors) != 0 || len(r.partyDungeonFollow) != 0 || !r.partyDungeonEnteredAt.IsZero() {
+		t.Fatal("preparation lost its ACK or applied actor state before a room existed")
+	}
+	report := strings.Join(StopPartyDebug().ReportLines, "\n")
+	for _, want := range []string{"LOADING:", "before-room peer command=2", "before-room peer command=3", "before-room peer command=20", base64.RawStdEncoding.EncodeToString(list), base64.RawStdEncoding.EncodeToString(selection)} {
+		if !strings.Contains(report, want) {
+			t.Fatalf("pre-room evidence %q missing:\n%s", want, report)
+		}
+	}
+	if strings.Contains(report, "COMBAT:") {
+		t.Fatal("preparation was presented as in-room combat")
 	}
 }
 

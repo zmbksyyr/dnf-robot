@@ -69,7 +69,7 @@ func (world *partyDungeonWorld) mapObjective(position partyDungeonPosition) bool
 }
 
 func (r *RobotVo) observePartyDungeonFrameUnsafe(frame []byte, peer partyIPPeer, now time.Time) {
-	if r.partyDungeonEnteredAt.IsZero() || !r.shouldFollowPartyPeerUnsafe(peer) {
+	if !r.shouldFollowPartyPeerUnsafe(peer) || r.partyDungeonEnteredAt.IsZero() && !partyDebugEnabled() {
 		return
 	}
 	// Walk the bodies in place: this runs for every party frame and the slice of
@@ -79,10 +79,7 @@ func (r *RobotVo) observePartyDungeonFrameUnsafe(frame []byte, peer partyIPPeer,
 	}
 	payload := frame[9:]
 	if frame[0] == 2 {
-		r.recordPartyDungeonBodyUnsafe(peer.accID, "RX", payload)
-		r.observePartyProjectileHitUnsafe(payload, now)
-		r.partyDungeonWorld.observe(payload, now)
-		r.rememberPartyResourcesUnsafe()
+		r.observePartyDungeonBodyUnsafe(payload, peer.accID, now)
 		return
 	}
 	if frame[0] != 1 {
@@ -94,12 +91,21 @@ func (r *RobotVo) observePartyDungeonFrameUnsafe(frame []byte, peer partyIPPeer,
 		if size == 0 || size > len(payload) {
 			return
 		}
-		r.recordPartyDungeonBodyUnsafe(peer.accID, "RX", payload[:size])
-		r.observePartyProjectileHitUnsafe(payload[:size], now)
-		r.partyDungeonWorld.observe(payload[:size], now)
-		r.rememberPartyResourcesUnsafe()
+		r.observePartyDungeonBodyUnsafe(payload[:size], peer.accID, now)
 		payload = payload[size:]
 	}
+}
+
+func (r *RobotVo) observePartyDungeonBodyUnsafe(body []byte, peer uint32, now time.Time) {
+	r.recordPartyDungeonBodyUnsafe(peer, "RX", body)
+	// Preparation messages matter to loading diagnostics, but actor/resource
+	// state belongs to a room confirmed by the server.
+	if r.partyDungeonEnteredAt.IsZero() {
+		return
+	}
+	r.observePartyProjectileHitUnsafe(body, now)
+	r.partyDungeonWorld.observe(body, now)
+	r.rememberPartyResourcesUnsafe()
 }
 
 func (world *partyDungeonWorld) observe(body []byte, now time.Time) {

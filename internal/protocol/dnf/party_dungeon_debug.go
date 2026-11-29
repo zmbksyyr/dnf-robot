@@ -17,6 +17,11 @@ func (r *RobotVo) recordPartyDungeonBodyUnsafe(peer uint32, direction string, bo
 	if command == 4 || command == 39 && len(body) == 11 && binary.LittleEndian.Uint32(body[7:]) == 0x7e7e7e7e {
 		return
 	}
+	if r.partyDungeonEnteredAt.IsZero() {
+		recordPartyDebugPacket(r.UID, peer, direction, "DUNGEON", "DUNGEON_NOTIFY", "OBSERVED",
+			fmt.Sprintf("before-room peer command=%d", command), body)
+		return
+	}
 	recordPartyDebugPacket(r.UID, peer, direction, "DUNGEON", "DUNGEON_BODY", "OBSERVED",
 		fmt.Sprintf("command=%d", command), body)
 }
