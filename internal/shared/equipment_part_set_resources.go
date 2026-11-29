@@ -7,7 +7,8 @@ import (
 
 // EquipmentPartSetResources comes from etc/equipmentpartset.etc, independently
 // of equipment.lst. Ability keys are exact native map keys; zero denotes
-// [set ability]. This catalog does not establish runtime activation.
+// [set ability]. The catalog is only declarative; runtime consumers must
+// resolve equipped references and known piece thresholds before activation.
 type EquipmentPartSetResources struct {
 	Index     int                       `json:"index"`
 	Path      string                    `json:"path"`
