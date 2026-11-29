@@ -35,6 +35,8 @@ import (
 	schedulerrepo "robot/internal/scheduler/repository"
 )
 
+var configDirFlag = flag.String("config-dir", "", "instance-owned Robot config directory")
+
 func main() {
 	os.Exit(runMain())
 }
@@ -44,7 +46,6 @@ func runMain() int {
 	robotAddr := flag.String("robot-addr", "", "robot TCP address for web admin")
 	webAddr := flag.String("web-addr", "", "web admin listen address")
 	webConfigStdin := flag.Bool("web-config-stdin", false, "read the parent runtime config snapshot from stdin")
-	configDirFlag := flag.String("config-dir", "", "instance-owned Robot config directory")
 	stopEventFlag := flag.String("stop-event", "", "Windows named event used for graceful stop")
 	readyEventFlag := flag.String("ready-event", "", "Windows event signaled after managed initialization")
 	checkGameKeysFlag := flag.String("check-game-keypair", "", "validate the key pair beside this game binary, then exit")

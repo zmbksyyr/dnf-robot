@@ -282,7 +282,7 @@ stop_robot_processes() {
     [ "$target" = "$exe" ] || continue
     mode=$(tr '\000' '\n' < "$d/cmdline" 2>/dev/null | sed -n '2p')
     sink=$(tr '\000' '\n' < "$d/cmdline" 2>/dev/null | sed -n '3p')
-    if [ -z "$mode" ] || [ "$mode" = "--web-admin" ] || { [ "$mode" = "--config-dir" ] && [ "$sink" = "$config_dir" ]; } || { [ "$mode" = "--bounded-log-sink" ] && [ "$sink" = "$log_path" ]; }; then
+    if [ -z "$mode" ] || [ "$mode" = "--web-admin" ] || { [ "$mode" = "--config-dir" ] && [ "$sink" = "$config_dir" ]; } || { [ "$signal" = KILL ] && [ "$mode" = "--bounded-log-sink" ] && [ "$sink" = "$log_path" ]; }; then
       kill "-$signal" "$pid" 2>/dev/null || true
     fi
   done
@@ -291,7 +291,7 @@ stop_robot_processes TERM
 sleep 2
 stop_robot_processes KILL
 cd %s || exit 1
-nohup sh -c '"$1" --config-dir "$2" 2>&1 | "$1" --bounded-log-sink "$3"' sh "$exe" "$config_dir" %s >/dev/null 2>%s < /dev/null &
+nohup sh -c '"$1" --config-dir "$2" 2>&1 | "$1" --bounded-log-sink "$3" --config-dir "$2"' sh "$exe" "$config_dir" %s >/dev/null 2>%s < /dev/null &
 ) >/dev/null 2>&1 &`, shellQuote(exe), shellQuote(configDir), shellQuote(logPath), shellQuote(workDir), shellQuote(logPath), shellQuote(errPath))
 }
 
