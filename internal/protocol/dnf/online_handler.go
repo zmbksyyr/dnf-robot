@@ -157,6 +157,27 @@ LIMIT 1`, uid, cid).Scan(&guildID)
 	return int(guildID.Int64), nil
 }
 
+// refreshGuildIDUnsafe re-reads the persistent membership at the runtime
+// login boundary. Reconnects reuse LoginInfo, so an out-of-band secession must
+// not leave the in-memory area policy and status snapshot carrying the old ID.
+func (r *RobotVo) refreshGuildIDUnsafe() bool {
+	if r == nil || r.DB == nil || r.UID == 0 || r.CID <= 0 {
+		return false
+	}
+	guildID, err := loadOnlineGuildID(r.DB, int(r.UID), r.CID)
+	if err != nil {
+		foundationlog.Robotf("ONLINE_GUILD_RUNTIME_LOOKUP_FAILED uid=%d cid=%d err=%v\n", r.UID, r.CID, err)
+		return false
+	}
+	if r.GuildID != guildID {
+		foundationlog.Robotf("ONLINE_GUILD_RUNTIME_REFRESH uid=%d cid=%d previous=%d database=%d\n", r.UID, r.CID, r.GuildID, guildID)
+	}
+	r.GuildID = guildID
+	r.LoginInfo.GuildID = guildID
+	r.publishSnapshotUnsafe()
+	return true
+}
+
 func positiveUint32(value int) bool { return value > 0 && uint64(value) <= math.MaxUint32 }
 func uint32Range(value int) bool    { return value >= 0 && uint64(value) <= math.MaxUint32 }
 func uint16Range(value int) bool    { return value >= 0 && value <= math.MaxUint16 }

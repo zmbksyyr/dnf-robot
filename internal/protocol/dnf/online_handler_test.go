@@ -79,3 +79,26 @@ func TestLoadOnlineGuildIDUsesCurrentCharacterMembership(t *testing.T) {
 		})
 	}
 }
+
+func TestRefreshGuildIDUpdatesRuntimeLoginInfoAndSnapshot(t *testing.T) {
+	drv := &blockingStoreDriver{
+		release: make(chan struct{}),
+		columns: []string{"guild_id"},
+		rows:    [][]driver.Value{{int64(0)}},
+	}
+	close(drv.release)
+	db := openStoreTestDB(t, drv)
+	r := NewRobotVo(db)
+	r.UID, r.CID, r.GuildID = 17000044, 51, 7
+	r.LoginInfo.GuildID = 7
+	if !r.refreshGuildIDUnsafe() {
+		t.Fatal("runtime guild refresh failed")
+	}
+	if r.GuildID != 0 || r.LoginInfo.GuildID != 0 {
+		t.Fatalf("runtime guild state=%d login_info=%d, want 0", r.GuildID, r.LoginInfo.GuildID)
+	}
+	snapshot := r.Snapshot()
+	if snapshot.GuildID != 0 {
+		t.Fatalf("runtime snapshot guild_id=%d, want 0", snapshot.GuildID)
+	}
+}

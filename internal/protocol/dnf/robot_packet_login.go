@@ -86,6 +86,9 @@ func (r *RobotVo) handleLoginPacketUnsafe(packet robotInboundPacket) {
 		if packet.flag != 0 || r.State != StateLogin {
 			return
 		}
+		// A reconnect reuses LoginInfo. Refresh the persistent membership before
+		// applying the destination-area policy or publishing the running state.
+		r.refreshGuildIDUnsafe()
 		if !shared.GenericAreaAllowed(r.GuildID, int(r.CurVillage)) {
 			foundationlog.Robotf("[AreaPolicy] blocked unsafe login uid=%d cid=%d guild_id=%d village=%d area=%d\n",
 				r.UID, r.CID, r.GuildID, r.CurVillage, r.CurArea)
