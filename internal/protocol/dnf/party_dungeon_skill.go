@@ -156,13 +156,6 @@ func (r *RobotVo) flushPartyDungeonSkillUnsafe(conn *net.UDPConn, now time.Time)
 		r.clearPartyDungeonRuntimeUnsafe()
 		return
 	}
-	if r.partyDungeonLastAt.IsZero() {
-		r.partySkillNextAt = time.Time{}
-		r.partySkillRecoverAt = time.Time{}
-		r.partyBasicAttackStep = 0
-		r.partyBasicAttackTarget = [4]byte{}
-		return
-	}
 	self := partyDungeonPlayerReference(r.partySelfPeer.uniqueID)
 	if actor, ok := r.partyDungeonWorld.actors[self]; ok && actor.dead {
 		// A death notification can arrive while a cast recovery or projectile is
@@ -175,6 +168,13 @@ func (r *RobotVo) flushPartyDungeonSkillUnsafe(conn *net.UDPConn, now time.Time)
 		r.partyBasicAttackTarget = [4]byte{}
 		r.partySkillNextAt = time.Time{}
 		r.partySkillRecoverAt = time.Time{}
+		return
+	}
+	if r.partyDungeonLastAt.IsZero() {
+		r.partySkillNextAt = time.Time{}
+		r.partySkillRecoverAt = time.Time{}
+		r.partyBasicAttackStep = 0
+		r.partyBasicAttackTarget = [4]byte{}
 		return
 	}
 	if !r.partySkillRecoverAt.IsZero() && !now.Before(r.partySkillRecoverAt) {
