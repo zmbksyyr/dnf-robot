@@ -34,11 +34,16 @@ type characterResourcePool struct {
 	weaponTypeKnown             bool
 	equipmentComplete           bool
 	equipmentSkillMP            [26][]shared.EquipmentSkillMP
-	equipmentSkillMPUnknown     bool
-	equipmentSource             characterBasicInfo
-	equipmentLevel              characterLevelInfo
-	equipmentJob                int
-	syncPending                 bool
+	// Global equipment-part-set abilities are resolved only after each
+	// equipped item's native part-set references and eligibility are known.
+	// Keep them separate from per-item options so the payment path can retain
+	// the native flat-then-rate ordering without inventing a slot owner.
+	equipmentPartSetSkillMP []shared.EquipmentSkillMP
+	equipmentSkillMPUnknown bool
+	equipmentSource         characterBasicInfo
+	equipmentLevel          characterLevelInfo
+	equipmentJob            int
+	syncPending             bool
 }
 
 func (r *RobotVo) initializeCharacterResourcesUnsafe() {
@@ -53,6 +58,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	pool.titlebookCollectionKnown = false
 	pool.definitionHP, pool.definitionMP = 0, 0
 	pool.equipmentSkillMP = [26][]shared.EquipmentSkillMP{}
+	pool.equipmentPartSetSkillMP = nil
 	pool.equipmentSkillMPUnknown = false
 	if !info.known || !info.equipment.known || !r.characterLevel.known || !r.partySkillLoaded {
 		return
@@ -63,6 +69,9 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	spirit := int(binary.LittleEndian.Uint16(info.stats[0xe:0x10]) / 10)
 	hpRate, mpRate := float32(1), float32(1)
 	equipped := make(map[int]bool)
+	partSetCounts := make(map[int]int)
+	partSetOrder := make([]int, 0, 4)
+	partSetUnknown := false
 	var sets []shared.EquipmentResourceSet
 	weaponType, weaponTypeKnown := 0, false
 	add := func(stat shared.ResourceStats) {
@@ -109,6 +118,27 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 			}
 		}
 		equipped[id] = true
+		if !item.PartSetIndicesKnown && len(item.PartSetIndices) > 0 {
+			// A present but older/partial declaration cannot be treated as an
+			// empty set reference. Payment must remain conservative.
+			partSetUnknown = true
+		}
+		seenPartSets := make(map[int]bool, len(item.PartSetIndices))
+		for _, index := range item.PartSetIndices {
+			if seenPartSets[index] {
+				continue
+			}
+			seenPartSets[index] = true
+			if _, present := partSetCounts[index]; !present {
+				partSetOrder = append(partSetOrder, index)
+			}
+			partSetCounts[index]++
+		}
+		if len(seenPartSets) > 1 {
+			// Multiple distinct native declarations require the item's
+			// runtime selection state, which USERINFO does not carry.
+			partSetUnknown = true
+		}
 		res := item.Resources
 		pool.equipmentSkillMP[slot] = res.SkillMP
 		pool.equipmentSkillMPUnknown = pool.equipmentSkillMPUnknown || res.SkillMPUnknown
@@ -142,6 +172,39 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		}
 		sets = append(sets, res.Sets...)
 	}
+	if len(partSetCounts) > 0 {
+		if !shared.EquipmentPartSetsKnown() {
+			partSetUnknown = true
+		} else {
+			for _, index := range partSetOrder {
+				count := partSetCounts[index]
+				set, ok := shared.EquipmentPartSet(index)
+				if !ok {
+					partSetUnknown = true
+					continue
+				}
+				for _, ability := range set.Abilities {
+					if ability.Pieces <= 0 {
+						// Zero and negative keys have no safely reconstructed
+						// activation threshold in the Robot route.
+						if len(ability.SkillMP) > 0 || ability.SkillMPUnknown {
+							partSetUnknown = true
+						}
+						continue
+					}
+					if count < ability.Pieces {
+						continue
+					}
+					if ability.SkillMPUnknown {
+						partSetUnknown = true
+						continue
+					}
+					pool.equipmentPartSetSkillMP = append(pool.equipmentPartSetSkillMP, ability.SkillMP...)
+				}
+			}
+		}
+	}
+	pool.equipmentSkillMPUnknown = pool.equipmentSkillMPUnknown || partSetUnknown
 	appliedSets := make(map[string]bool)
 	for _, set := range sets {
 		key := fmt.Sprint(set.Items, ":", set.Pieces)
@@ -294,6 +357,11 @@ func (r *RobotVo) partySkillMPCostUnsafe(candidate partySkillCandidate) (int32, 
 		}
 		cost = float32(float64(cost) + float64(flat))
 	}
+	for _, option := range r.characterResources.equipmentPartSetSkillMP {
+		if (option.Job == r.partySkillJob || option.Job == 11) && option.Skill == int(candidate.skillIndex) && !option.Percent {
+			cost = float32(float64(cost) + float64(option.Value))
+		}
+	}
 	if cost < 0 || float64(cost) >= math.MaxInt32 {
 		return 0, false
 	}
@@ -337,6 +405,13 @@ func (r *RobotVo) partySkillMPCostUnsafe(candidate partySkillCandidate) (int32, 
 		}
 		if percent != 0 {
 			contribution := float32(float32(percent) * float32(0.01))
+			contribution = float32(contribution * cost)
+			cost = float32(cost + contribution)
+		}
+	}
+	for _, option := range r.characterResources.equipmentPartSetSkillMP {
+		if (option.Job == r.partySkillJob || option.Job == 11) && option.Skill == int(candidate.skillIndex) && option.Percent {
+			contribution := float32(float32(option.Value) * float32(0.01))
 			contribution = float32(contribution * cost)
 			cost = float32(cost + contribution)
 		}
