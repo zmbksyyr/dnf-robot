@@ -103,6 +103,12 @@ func (a *Actor) requestStop() {
 
 func (a *Actor) enqueue(cmd Command, timeout time.Duration) (robotcap.ActionResult, bool) {
 	uid, generation := a.leaseIdentity()
+	cancelled := robotcap.ActionResult{UID: uid, State: robotcap.ActionStateCancelled, Message: "actor stopped before command execution"}
+	select {
+	case <-a.done:
+		return cancelled, false
+	default:
+	}
 	req := request{cmd: cmd, uid: uid, generation: generation, done: make(chan robotcap.ActionResult, 1)}
 	select {
 	case a.cmds <- req:
@@ -117,6 +123,15 @@ func (a *Actor) enqueue(cmd Command, timeout time.Duration) (robotcap.ActionResu
 	select {
 	case res := <-req.done:
 		return res, true
+	case <-a.done:
+		// A manual logout can finish just before the actor exits. Preserve its
+		// completed result; only cancel requests the loop never consumed.
+		select {
+		case res := <-req.done:
+			return res, true
+		default:
+			return cancelled, false
+		}
 	case <-timer.C:
 		return robotcap.ActionResult{UID: uid, OK: true, State: robotcap.ActionStatePending, Message: "actor command is still running"}, true
 	}
