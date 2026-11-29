@@ -1,6 +1,9 @@
 package shared
 
-import "sync/atomic"
+import (
+	"slices"
+	"sync/atomic"
+)
 
 // EquipmentResources retains the resource fields used by character login and
 // skill payment. Values use the equipment script's units.
@@ -48,10 +51,32 @@ type EquipmentResourceSet struct {
 
 var resourceEquipmentSnapshot atomic.Pointer[map[int]EquipmentCatalogItem]
 
+func cloneResourceEquipment(item EquipmentCatalogItem) EquipmentCatalogItem {
+	item.UseJob = slices.Clone(item.UseJob)
+	item.PartSetIndices = slices.Clone(item.PartSetIndices)
+	for _, field := range []**bool{&item.CanTrade, &item.CanAuction, &item.CanShop, &item.CanDrop} {
+		if *field != nil {
+			value := **field
+			*field = &value
+		}
+	}
+	if item.Resources != nil {
+		resources := *item.Resources
+		resources.Options = slices.Clone(resources.Options)
+		resources.SkillMP = slices.Clone(resources.SkillMP)
+		resources.Sets = slices.Clone(resources.Sets)
+		for i := range resources.Sets {
+			resources.Sets[i].Items = slices.Clone(resources.Sets[i].Items)
+		}
+		item.Resources = &resources
+	}
+	return item
+}
+
 func SetResourceEquipment(items []EquipmentCatalogItem) {
 	index := make(map[int]EquipmentCatalogItem, len(items))
 	for _, item := range items {
-		index[item.ID] = item
+		index[item.ID] = cloneResourceEquipment(item)
 	}
 	resourceEquipmentSnapshot.Store(&index)
 	characterResourceGeneration.Add(1)
@@ -63,5 +88,5 @@ func ResourceEquipment(id int) (EquipmentCatalogItem, bool) {
 		return EquipmentCatalogItem{}, false
 	}
 	item, ok := (*index)[id]
-	return item, ok
+	return cloneResourceEquipment(item), ok
 }

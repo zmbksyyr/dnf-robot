@@ -34,6 +34,11 @@ type EquipmentCatalogItem struct {
 	UseJob         []int               `json:"use_job,omitempty"`
 	RecipeTargetID int                 `json:"recipe_target_id,omitempty"`
 	Resources      *EquipmentResources `json:"resources,omitempty"`
+	// Preserve the typed top-level [part set index] declarations in order,
+	// including repeats. Known empty differs from an older/unknown catalog;
+	// these definitions alone do not establish native runtime eligibility.
+	PartSetIndices      []int `json:"part_set_indices,omitempty"`
+	PartSetIndicesKnown bool  `json:"part_set_indices_known,omitempty"`
 
 	// ClientIncompatible marks an item whose script uses fields that this DP2
 	// client cannot parse safely. Every generated-item consumer must reject it.

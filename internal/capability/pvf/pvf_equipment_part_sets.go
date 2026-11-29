@@ -1,6 +1,51 @@
 package pvf
 
-import "robot/internal/shared"
+import (
+	"strings"
+
+	"robot/internal/shared"
+)
+
+// Retain raw declarations rather than choosing a winner for repeated fields.
+// Malformed or nested definitions cannot establish a known absence/reference.
+func equipmentPartSetIndices(tokens []pvfDefinitionToken) ([]int, bool) {
+	paired := make(map[string]bool)
+	for _, token := range tokens {
+		if token.kind == 5 && strings.HasPrefix(token.text, "[/") {
+			paired["["+token.text[2:]] = true
+		}
+	}
+	var indices []int
+	var stack []string
+	known := true
+	for i, token := range tokens {
+		if token.kind != 5 {
+			continue
+		}
+		if token.text == "[part set index]" {
+			if len(stack) != 0 {
+				known = false
+			} else if i+1 < len(tokens) && tokens[i+1].kind == 2 {
+				indices = append(indices, int(tokens[i+1].value))
+			} else {
+				known = false
+			}
+			if i+2 < len(tokens) && tokens[i+2].kind != 5 {
+				known = false
+			}
+		}
+		if strings.HasPrefix(token.text, "[/") {
+			if len(stack) == 0 || stack[len(stack)-1] != "["+token.text[2:] {
+				known = false
+			} else {
+				stack = stack[:len(stack)-1]
+			}
+		} else if paired[token.text] || token.text == "[if]" || token.text == "[then]" || token.text == "[set ability]" || token.text == "[piece set ability]" {
+			stack = append(stack, token.text)
+		}
+	}
+	return indices, known && len(stack) == 0
+}
 
 // The native 26 global slot names, also used by USERINFO. Effect-part sets
 // have a different registry and must not enter this attribute catalog.

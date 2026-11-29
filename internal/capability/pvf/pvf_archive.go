@@ -391,6 +391,11 @@ func extractItemList(a *pvfArchive, listPath, prefix string, stackable bool) []s
 		if !stackable {
 			applyEquipmentPathJob(&item, pathJob)
 			item.Resources = equipmentResources(body)
+			if file := a.files[itemPath]; file != nil {
+				tokens, valid := a.definitionTokens(file.Data)
+				item.PartSetIndices, item.PartSetIndicesKnown = equipmentPartSetIndices(tokens)
+				item.PartSetIndicesKnown = item.PartSetIndicesKnown && valid
+			}
 		}
 		if !stackable {
 			item.SetKey = deriveItemSetKey(itemPath, body, item)
