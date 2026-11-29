@@ -86,6 +86,9 @@ func callRobot(addr, command string, payload map[string]interface{}, timeout tim
 		return "", err
 	}
 	packet := fmt.Sprintf("<tw><c>%s</c><json>%s</json></tw>", command, body)
+	if len(packet) > foundationnetwork.MaxRequestBytes {
+		return "", fmt.Errorf("robot request exceeds %d-byte limit", foundationnetwork.MaxRequestBytes)
+	}
 	conn, err := net.DialTimeout("tcp", addr, timeout)
 	if err != nil {
 		return "", err

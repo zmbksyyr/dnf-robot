@@ -73,7 +73,7 @@ func TestOversizedCompletePacketIsRejectedBeforeDispatch(t *testing.T) {
 		close(done)
 	}()
 
-	packet := append([]byte("<tw>"), bytes.Repeat([]byte("x"), maxReceiveBufferSize)...)
+	packet := append([]byte("<tw>"), bytes.Repeat([]byte("x"), MaxRequestBytes)...)
 	packet = append(packet, []byte("</tw>")...)
 	if _, err := clientConn.Write(packet); err != nil {
 		t.Fatal(err)

@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	defaultListenAddr         = "0.0.0.0:8188"
-	maxReceiveBufferSize      = 204800
+	defaultListenAddr = "0.0.0.0:8188"
+	// MaxRequestBytes bounds the complete encoded Robot API XML frame.
+	MaxRequestBytes           = 204800
 	initialReceiveBufferSize  = 4096
 	defaultMaxClients         = 256
 	defaultReadTimeout        = 90 * time.Second
@@ -244,7 +245,7 @@ func (s *TCPServer) handleClient(clientID, clientIP string, client *tcpClient) {
 			if !ok {
 				break
 			}
-			if len(data) > maxReceiveBufferSize {
+			if len(data) > MaxRequestBytes {
 				return
 			}
 			if len(bytes.TrimSpace(remaining)) != 0 {
@@ -265,7 +266,7 @@ func (s *TCPServer) handleClient(clientID, clientIP string, client *tcpClient) {
 			}
 			return
 		}
-		if len(recvBuf) > maxReceiveBufferSize {
+		if len(recvBuf) > MaxRequestBytes {
 			return
 		}
 	}
