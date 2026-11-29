@@ -12,6 +12,11 @@ func TestDungeonEmptyPartySnapshotRequestsTownBeforeClearingTransport(t *testing
 	for _, humanObserved := range []bool{false, true} {
 		t.Run(fmt.Sprint(humanObserved), func(t *testing.T) {
 			r := NewRobotVo(nil)
+			// Packet handlers may start the supervisor, so retain the same lock
+			// as onRecvDataFrom through the assertions and stop it before unlock.
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			defer r.stopPartySupervisorUnsafe()
 			r.UID, r.State, r.Cipher = 17000061, StateRun, newPartyTestCipher(t)
 			r.partyHumanObserved = humanObserved
 			r.partySelfPeer = partyIPPeer{uniqueID: 422, accID: r.UID, slot: 1, slotKnown: true}
@@ -47,6 +52,9 @@ func TestDungeonEmptyPartySnapshotRequestsTownBeforeClearingTransport(t *testing
 
 func TestDungeonRewardScreenStillReturnsWhenPartyEnds(t *testing.T) {
 	r := NewRobotVo(nil)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	defer r.stopPartySupervisorUnsafe()
 	r.State, r.Cipher, r.Conn = StateRun, newPartyTestCipher(t), &captureSessionConn{}
 	r.markPartyDungeonEnteredUnsafe(time.Now())
 	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 31, nil))
