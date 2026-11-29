@@ -47,6 +47,8 @@ type keypairFileStamp struct {
 }
 
 var currentStatusCache struct {
+	// Also serialize file repair and release so status reads cannot synchronize
+	// a partially installed pair while a release is being rolled back.
 	mu     lockhub.Locker
 	valid  bool
 	key    statusCacheKey
@@ -89,6 +91,9 @@ type KeypairStatus struct {
 }
 
 func EnsureRuntimeKeypair(cfg *config.SysConfig) {
+	currentStatusCache.mu.Lock()
+	defer currentStatusCache.mu.Unlock()
+	currentStatusCache.valid = false
 	if cfg == nil || cfg.ConfigDir == "" || cfg.DFGameR == "" {
 		return
 	}
@@ -97,7 +102,6 @@ func EnsureRuntimeKeypair(cfg *config.SysConfig) {
 		if err := copyKeypairToConfig(cfg.ConfigDir, gamePriv, gamePub, pair); err != nil {
 			foundationlog.Robotf("KEYPAIR_CONFIG_SYNC_FAILED err=%v\n", err)
 		}
-		invalidateStatusCache()
 		return
 	} else {
 		foundationlog.Robotf("KEYPAIR_GAME_INVALID private=%s public=%s err=%v action=blocked_until_release_default\n", gamePriv, gamePub, err)
@@ -108,23 +112,26 @@ func EnsureRuntimeKeypair(cfg *config.SysConfig) {
 // public key from its private key through the existing standalone path. It
 // never prepares Robot-owned files or selects a different default pair.
 func CheckGameKeypair(gameBinary string) error {
+	currentStatusCache.mu.Lock()
+	defer currentStatusCache.mu.Unlock()
 	_, _, err := ensureGameKeypair(&config.SysConfig{DFGameR: gameBinary})
 	return err
 }
 
 func ReleaseDefault(cfg *config.SysConfig) (KeypairStatus, error) {
-	invalidateStatusCache()
-	if err := writeDefaultKeypairToGameAndConfig(cfg); err != nil {
-		return BuildKeypairStatus(cfg), err
-	}
-	cfgPriv, _ := keypairConfigPaths(cfg.ConfigDir)
-	if err := InitPrivateKey(cfgPriv); err != nil {
-		return BuildKeypairStatus(cfg), err
+	currentStatusCache.mu.Lock()
+	defer currentStatusCache.mu.Unlock()
+	currentStatusCache.valid = false
+	if err := installDefaultKeypair(cfg); err != nil {
+		// Reporting a failed release must not derive or synchronize key files:
+		// those writes would undo the restoration performed by the installer.
+		st := buildKeypairStatus(cfg, false)
+		st.Loaded = GetRSAKey() != nil
+		return st, err
 	}
 	publishRuntimeKey(GetRSAKey())
-	st := BuildKeypairStatus(cfg)
+	st := buildKeypairStatus(cfg, false)
 	st.Loaded = GetRSAKey() != nil
-	invalidateStatusCache()
 	foundationlog.Robotf("KEYPAIR_DEFAULT_RELEASED game_private=%s game_public=%s fingerprint=%s\n", st.GamePrivate, st.GamePublic, st.Fingerprint)
 	return st, nil
 }
@@ -136,7 +143,7 @@ func CurrentStatus(cfg *config.SysConfig) KeypairStatus {
 	if currentStatusCache.valid && currentStatusCache.key == key {
 		return currentStatusCache.status
 	}
-	st := BuildKeypairStatus(cfg)
+	st := buildKeypairStatus(cfg, true)
 	st.Loaded = GetRSAKey() != nil
 	currentStatusCache.key = currentStatusCacheKey(cfg)
 	currentStatusCache.status = st
@@ -179,6 +186,12 @@ func invalidateStatusCache() {
 }
 
 func BuildKeypairStatus(cfg *config.SysConfig) KeypairStatus {
+	currentStatusCache.mu.Lock()
+	defer currentStatusCache.mu.Unlock()
+	return buildKeypairStatus(cfg, true)
+}
+
+func buildKeypairStatus(cfg *config.SysConfig, repair bool) KeypairStatus {
 	st := KeypairStatus{KeyState: "missing", KeyStateLabel: "缺失"}
 	if cfg == nil {
 		st.Error = "nil config"
@@ -191,9 +204,11 @@ func BuildKeypairStatus(cfg *config.SysConfig) KeypairStatus {
 	st.GamePrivate, st.GamePublic = gamePriv, gamePub
 	defaultPair, defaultErr := loadDefaultKeypair()
 	st.DefaultValid = defaultErr == nil
-	if pair, reason, err := ensureGameKeypair(cfg); err == nil {
-		if err := copyKeypairToConfig(cfg.ConfigDir, gamePriv, gamePub, pair); err != nil {
-			foundationlog.Robotf("KEYPAIR_CONFIG_SYNC_FAILED err=%v\n", err)
+	if pair, reason, err := inspectGameKeypair(cfg, repair); err == nil {
+		if repair {
+			if err := copyKeypairToConfig(cfg.ConfigDir, gamePriv, gamePub, pair); err != nil {
+				foundationlog.Robotf("KEYPAIR_CONFIG_SYNC_FAILED err=%v\n", err)
+			}
 		}
 		st.GameValid = true
 		st.Fingerprint = pair.fingerprint
@@ -248,6 +263,10 @@ func loadKeypair(privatePath, publicPath string) (loadedKeypair, error) {
 }
 
 func ensureGameKeypair(cfg *config.SysConfig) (loadedKeypair, string, error) {
+	return inspectGameKeypair(cfg, true)
+}
+
+func inspectGameKeypair(cfg *config.SysConfig, repair bool) (loadedKeypair, string, error) {
 	gamePriv, gamePub := keypairGamePaths(cfg)
 	privExists := keypairFileExists(gamePriv)
 	pubExists := keypairFileExists(gamePub)
@@ -265,6 +284,10 @@ func ensureGameKeypair(cfg *config.SysConfig) (loadedKeypair, string, error) {
 		return loadedKeypair{}, reason, fmt.Errorf("%s: %w", reason, err)
 	}
 	if !pubExists {
+		if !repair {
+			reason := "game目录当前密钥缺少 publickey.pem"
+			return loadedKeypair{}, reason, errors.New(reason)
+		}
 		pubPEM, err := marshalRSAPublicPEM(&priv.PublicKey)
 		if err != nil {
 			reason := "game目录当前 privatekey.pem 导出 publickey.pem 失败"
@@ -458,44 +481,97 @@ func loadKeypairBytes(privatePEM, publicPEM []byte) (loadedKeypair, error) {
 	return validateKeypair(priv, pub)
 }
 
-func writeDefaultKeypairToGameAndConfig(cfg *config.SysConfig) error {
-	priv, err := defaultFiles.ReadFile("defaults/privatekey.pem")
+func installDefaultKeypair(cfg *config.SysConfig) (err error) {
+	if cfg == nil || cfg.ConfigDir == "" || cfg.DFGameR == "" {
+		return errors.New("key release requires config and game paths")
+	}
+	priv, pub, err := DefaultKeypairPEM()
 	if err != nil {
 		return err
 	}
-	pub, err := defaultFiles.ReadFile("defaults/publickey.pem")
-	if err != nil {
+	if _, err := loadKeypairBytes(priv, pub); err != nil {
 		return err
 	}
 	gamePriv, gamePub := keypairGamePaths(cfg)
 	cfgPriv, cfgPub := keypairConfigPaths(cfg.ConfigDir)
-	if err := os.MkdirAll(filepath.Dir(gamePriv), 0755); err != nil {
-		return err
+	type keyFile struct {
+		path    string
+		data    []byte
+		mode    os.FileMode
+		before  []byte
+		oldMode os.FileMode
+		existed bool
 	}
-	if err := os.MkdirAll(layout.New(cfg.ConfigDir).Keys, 0755); err != nil {
-		return err
+	files := []keyFile{
+		{path: gamePriv, data: priv, mode: 0600},
+		{path: gamePub, data: pub, mode: 0644},
+		{path: cfgPriv, data: priv, mode: 0600},
+		{path: cfgPub, data: pub, mode: 0644},
 	}
-	if err := atomicfile.WriteFile(gamePriv, priv, 0600); err != nil {
-		return err
+	for i := range files {
+		file := &files[i]
+		if err := os.MkdirAll(filepath.Dir(file.path), 0755); err != nil {
+			return err
+		}
+		info, err := os.Lstat(file.path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("key destination is not a regular file: %s", file.path)
+		}
+		file.before, err = os.ReadFile(file.path)
+		if err != nil {
+			return err
+		}
+		file.existed, file.oldMode = true, info.Mode()
 	}
-	if err := atomicfile.WriteFile(gamePub, pub, 0644); err != nil {
-		return err
+	written := 0
+	defer func() {
+		if err == nil {
+			return
+		}
+		for i := written - 1; i >= 0; i-- {
+			file := files[i]
+			var restoreErr error
+			if file.existed {
+				restoreErr = atomicfile.WriteFile(file.path, file.before, file.oldMode)
+			} else {
+				restoreErr = os.Remove(file.path)
+				if errors.Is(restoreErr, os.ErrNotExist) {
+					restoreErr = nil
+				}
+			}
+			if restoreErr != nil {
+				err = errors.Join(err, fmt.Errorf("restore key %s: %w", file.path, restoreErr))
+			}
+		}
+	}()
+	for _, file := range files {
+		if err = atomicfile.WriteFile(file.path, file.data, file.mode); err != nil {
+			return err
+		}
+		written++
 	}
-	if err := atomicfile.WriteFile(cfgPriv, priv, 0600); err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(cfgPub, pub, 0644)
+	return rsakey.InitPrivateKey(cfgPriv)
 }
 
 func InitPrivateKey(keyFile string) error {
+	currentStatusCache.mu.Lock()
+	defer currentStatusCache.mu.Unlock()
+	currentStatusCache.valid = false
 	err := rsakey.InitPrivateKey(keyFile)
-	invalidateStatusCache()
 	return err
 }
 
 func ClosePrivateKey() {
+	currentStatusCache.mu.Lock()
+	defer currentStatusCache.mu.Unlock()
 	rsakey.ClosePrivateKey()
-	invalidateStatusCache()
+	currentStatusCache.valid = false
 }
 
 func GetRSAKey() *rsa.PrivateKey {
