@@ -291,7 +291,7 @@ stop_robot_processes TERM
 sleep 2
 stop_robot_processes KILL
 cd %s || exit 1
-nohup sh -c '"$1" 2>&1 | "$1" --bounded-log-sink "$2"' sh "$exe" %s >/dev/null 2>%s < /dev/null &
+nohup sh -c '"$1" --config-dir "$2" 2>&1 | "$1" --bounded-log-sink "$3"' sh "$exe" "$config_dir" %s >/dev/null 2>%s < /dev/null &
 ) >/dev/null 2>&1 &`, shellQuote(exe), shellQuote(configDir), shellQuote(logPath), shellQuote(workDir), shellQuote(logPath), shellQuote(errPath))
 }
 
