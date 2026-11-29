@@ -183,7 +183,11 @@ func (world *partyDungeonWorld) observeActorEvent(command uint16, payload []byte
 			offset = 6
 			actor.lastSkill, actor.skillLevel, actor.lastSkillAt = payload[4], payload[5], now
 		}
-		actor.mp, actor.mpKnown = int32(binary.LittleEndian.Uint32(payload[offset:])), true
+		mp, ok := partyDungeonMPValue(payload[offset:])
+		if !ok {
+			return
+		}
+		actor.mp, actor.mpKnown = mp, true
 	case 19:
 		copy(actor.lastHitFrom[:], payload[:4])
 		actor.lastHitAt = now
@@ -194,7 +198,10 @@ func (world *partyDungeonWorld) observeActorEvent(command uint16, payload []byte
 		if command == 20 {
 			hpOffset = 30
 		}
-		hp := int32(binary.LittleEndian.Uint32(payload[hpOffset:]))
+		hp, ok := partyDungeonHPValue(payload[hpOffset:])
+		if !ok {
+			return
+		}
 		if !actor.hpKnown || hp < actor.hp {
 			actor.lastDamageAt = now
 		}
@@ -215,6 +222,27 @@ func (world *partyDungeonWorld) observeActorEvent(command uint16, payload []byte
 		world.target = [4]byte{}
 		world.targetAttackAt = time.Time{}
 	}
+}
+
+// HP is a signed native field: SET_HP may carry a negative death sentinel in
+// captures from the original client. Preserve that representation; only MP is
+// rejected when its uint32 encoding would wrap into a negative value.
+func partyDungeonHPValue(data []byte) (int32, bool) {
+	if len(data) < 4 {
+		return 0, false
+	}
+	return int32(binary.LittleEndian.Uint32(data[:4])), true
+}
+
+func partyDungeonMPValue(data []byte) (int32, bool) {
+	if len(data) < 4 {
+		return 0, false
+	}
+	value := binary.LittleEndian.Uint32(data[:4])
+	if value > math.MaxInt32 {
+		return 0, false
+	}
+	return int32(value), true
 }
 
 func (world *partyDungeonWorld) playerCanAct(unique uint16) bool {

@@ -163,6 +163,20 @@ func (r *RobotVo) flushPartyDungeonSkillUnsafe(conn *net.UDPConn, now time.Time)
 		r.partyBasicAttackTarget = [4]byte{}
 		return
 	}
+	self := partyDungeonPlayerReference(r.partySelfPeer.uniqueID)
+	if actor, ok := r.partyDungeonWorld.actors[self]; ok && actor.dead {
+		// A death notification can arrive while a cast recovery or projectile is
+		// queued. Do not emit a post-death recovery/state frame or let an old
+		// projectile survive into the next room; the next SET_HP observation
+		// clears the actor's dead state before combat resumes.
+		r.cancelPartySkillCastsUnsafe(now)
+		r.partyBasicProjectiles = nil
+		r.partyBasicAttackStep = 0
+		r.partyBasicAttackTarget = [4]byte{}
+		r.partySkillNextAt = time.Time{}
+		r.partySkillRecoverAt = time.Time{}
+		return
+	}
 	if !r.partySkillRecoverAt.IsZero() && !now.Before(r.partySkillRecoverAt) {
 		// A late ACK must not resume an expired combo after recovery.
 		r.partyBasicAttackStep = 0

@@ -218,6 +218,33 @@ func TestDungeonDamageRejectsCorruptAndTruncatedMessages(t *testing.T) {
 	}
 }
 
+func TestDungeonResourceRejectsWrappedNegativeValues(t *testing.T) {
+	now := time.Unix(100, 0)
+	ref := partyDungeonPlayerReference(413)
+	for _, tc := range []struct {
+		command uint16
+		size    int
+		offset  int
+	}{
+		{command: 13, size: 8, offset: 4},
+		{command: 25, size: 11, offset: 6},
+	} {
+		t.Run(string(rune(tc.command)), func(t *testing.T) {
+			payload := make([]byte, tc.size)
+			copy(payload, ref[:])
+			if tc.command == 25 {
+				payload[4], payload[5] = 1, 1
+			}
+			binary.LittleEndian.PutUint32(payload[tc.offset:], uint32(^uint32(0)))
+			world := partyDungeonWorld{}
+			world.observeActorEvent(tc.command, payload, now)
+			if len(world.actors) != 0 {
+				t.Fatalf("wrapped negative resource was accepted for command %d: %+v", tc.command, world.actors)
+			}
+		})
+	}
+}
+
 func TestEnvelopeDamageAndDestroyUpdateOnlyObservedVictim(t *testing.T) {
 	wrap := func(command uint16, payload []byte, reliable bool) []byte {
 		body := make([]byte, 22+len(payload))
