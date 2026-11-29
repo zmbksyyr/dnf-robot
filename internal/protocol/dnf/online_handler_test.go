@@ -1,6 +1,7 @@
 package dnf
 
 import (
+	"database/sql/driver"
 	"math"
 	"testing"
 
@@ -50,6 +51,30 @@ func TestValidOnlineUserSeparatesDatabaseCIDFromCharacterSlot(t *testing.T) {
 			test.mutate(&user)
 			if validOnlineUser(user) {
 				t.Fatalf("invalid online user was accepted: %+v", user)
+			}
+		})
+	}
+}
+
+func TestLoadOnlineGuildIDUsesCurrentCharacterMembership(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		value int64
+	}{
+		{name: "member", value: 7},
+		{name: "seceded", value: 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			drv := &blockingStoreDriver{
+				release: make(chan struct{}),
+				columns: []string{"guild_id"},
+				rows:    [][]driver.Value{{test.value}},
+			}
+			close(drv.release)
+			db := openStoreTestDB(t, drv)
+			got, err := loadOnlineGuildID(db, 17000044, 51)
+			if err != nil || got != int(test.value) {
+				t.Fatalf("guild_id=%d err=%v, want %d", got, err, test.value)
 			}
 		})
 	}

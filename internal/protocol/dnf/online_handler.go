@@ -1,6 +1,7 @@
 package dnf
 
 import (
+	"context"
 	"crypto/rsa"
 	"database/sql"
 	"encoding/base64"
@@ -19,6 +20,8 @@ var (
 	rsaKey atomic.Pointer[rsa.PrivateKey]
 	dbPool atomic.Pointer[sql.DB]
 )
+
+const onlineGuildLookupTimeout = 2 * time.Second
 
 func SetRSAKey(key *rsa.PrivateKey) {
 	rsaKey.Store(key)
@@ -45,7 +48,7 @@ func (dt *DnfTableDrive) dispatchOnline(task *RobotDnfTask, users []shared.Runti
 		return DnfTableTaskResult{Msg: invalidRequestMessage}
 	}
 	for _, user := range users {
-		if !validOnlineUser(user) {
+		if !validOnlineUserShape(user) {
 			return DnfTableTaskResult{Msg: invalidRequestMessage}
 		}
 	}
@@ -53,10 +56,23 @@ func (dt *DnfTableDrive) dispatchOnline(task *RobotDnfTask, users []shared.Runti
 	if db == nil {
 		return DnfTableTaskResult{Msg: "no database connection"}
 	}
-	for _, user := range users {
+	for i := range users {
+		user := &users[i]
 		loginIP := user.LoginIP
 		if loginIP == "" {
 			loginIP = user.IP
+		}
+		guildID, err := loadOnlineGuildID(db, user.UID, user.CID)
+		if err != nil {
+			foundationlog.Robotf("ONLINE_GUILD_LOOKUP_FAILED uid=%d cid=%d err=%v\n", user.UID, user.CID, err)
+			return DnfTableTaskResult{Msg: "load character guild failed"}
+		}
+		if user.GuildID != guildID {
+			foundationlog.Robotf("ONLINE_GUILD_REFRESH uid=%d cid=%d requested=%d database=%d\n", user.UID, user.CID, user.GuildID, guildID)
+		}
+		user.GuildID = guildID
+		if !validOnlineUser(*user) {
+			return DnfTableTaskResult{Msg: invalidRequestMessage}
 		}
 		if !repairLoginPrerequisites(db, user.UID, loginIP) {
 			return DnfTableTaskResult{Msg: "repair login prerequisites failed"}
@@ -103,6 +119,10 @@ func (dt *DnfTableDrive) dispatchOnline(task *RobotDnfTask, users []shared.Runti
 }
 
 func validOnlineUser(user shared.RuntimeOnlineUser) bool {
+	return validOnlineUserShape(user) && shared.GenericAreaAllowed(user.GuildID, user.BirthVillage)
+}
+
+func validOnlineUserShape(user shared.RuntimeOnlineUser) bool {
 	loginIP := user.LoginIP
 	if loginIP == "" {
 		loginIP = user.IP
@@ -113,8 +133,28 @@ func validOnlineUser(user shared.RuntimeOnlineUser) bool {
 		user.Port > 0 && user.Port < 1<<16 &&
 		uint32Range(user.MaxReconnect) && uint32Range(user.ReconnectDelay) &&
 		uint8Range(user.BirthVillage) && uint8Range(user.BirthArea) && uint8Range(user.BirthGateArea) &&
-		uint16Range(user.BirthX) && uint16Range(user.BirthY) &&
-		shared.GenericAreaAllowed(user.GuildID, user.BirthVillage)
+		uint16Range(user.BirthX) && uint16Range(user.BirthY)
+}
+
+func loadOnlineGuildID(db *sql.DB, uid, cid int) (int, error) {
+	if db == nil || uid <= 0 || cid <= 0 {
+		return 0, fmt.Errorf("invalid character identity uid=%d cid=%d", uid, cid)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), onlineGuildLookupTimeout)
+	defer cancel()
+	var guildID sql.NullInt64
+	err := db.QueryRowContext(ctx, `
+SELECT COALESCE(guild_id,0)
+FROM taiwan_cain.charac_info
+WHERE m_id=? AND charac_no=? AND delete_flag=0
+LIMIT 1`, uid, cid).Scan(&guildID)
+	if err != nil {
+		return 0, err
+	}
+	if !guildID.Valid || guildID.Int64 < 0 || int64(int(guildID.Int64)) != guildID.Int64 {
+		return 0, fmt.Errorf("invalid guild_id=%d", guildID.Int64)
+	}
+	return int(guildID.Int64), nil
 }
 
 func positiveUint32(value int) bool { return value > 0 && uint64(value) <= math.MaxUint32 }
