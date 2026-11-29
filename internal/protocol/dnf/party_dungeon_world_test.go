@@ -245,6 +245,25 @@ func TestDungeonResourceRejectsWrappedNegativeValues(t *testing.T) {
 	}
 }
 
+func TestObservedPlayerHPRecoveryClearsDeathState(t *testing.T) {
+	ref := partyDungeonPlayerReference(413)
+	world := partyDungeonWorld{}
+	death := make([]byte, 16)
+	copy(death, ref[:])
+	binary.LittleEndian.PutUint32(death[4:], ^uint32(0))
+	world.observeActorEvent(12, death, time.Unix(100, 0))
+	if actor := world.actors[ref]; !actor.dead || actor.hp >= 0 || !actor.hpKnown {
+		t.Fatalf("negative SET_HP did not establish death state: %+v", actor)
+	}
+	recovery := make([]byte, 16)
+	copy(recovery, ref[:])
+	binary.LittleEndian.PutUint32(recovery[4:], 245)
+	world.observeActorEvent(12, recovery, time.Unix(101, 0))
+	if actor := world.actors[ref]; actor.dead || actor.hp != 245 || !actor.hpKnown {
+		t.Fatalf("positive SET_HP did not clear death state: %+v", actor)
+	}
+}
+
 func TestEnvelopeDamageAndDestroyUpdateOnlyObservedVictim(t *testing.T) {
 	wrap := func(command uint16, payload []byte, reliable bool) []byte {
 		body := make([]byte, 22+len(payload))
