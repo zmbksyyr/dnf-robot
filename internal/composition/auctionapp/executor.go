@@ -59,7 +59,9 @@ func (e *actionExecutor) executeDirect(ctx context.Context, action marketapp.Act
 		return auction.Result{}, ctx.Err()
 	}
 	e.resetSession(action.Market)
-	return e.executeDirectWithSession(ctx, action)
+	// The service may have committed the write before its reply was lost.
+	// Reconnect for the next action without repeating this mutation.
+	return auction.Result{}, err
 }
 
 func (e *actionExecutor) executeDirectWithSession(ctx context.Context, action marketapp.Action) (auction.Result, error) {
