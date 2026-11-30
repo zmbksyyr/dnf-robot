@@ -152,6 +152,31 @@ func TestCollectPricePolicyUsesHighAndLowProbabilities(t *testing.T) {
 	if len(result.Actions) != 1 || result.Actions[0].AuctionID != 1 {
 		t.Fatalf("selected actions=%#v want only in-range auction 1", result.Actions)
 	}
+	if action := result.Actions[0]; action.UnitPrice != 100 || action.TotalPrice != 1000 || action.InstantPrice != 1000 {
+		t.Fatalf("collector prices=%#v want unit 100 and total 1000", action)
+	}
+}
+
+func TestCollectActionPricesPreserveMarketAndListingSemantics(t *testing.T) {
+	app := testApp(t)
+	for _, tc := range []struct {
+		name string
+		row  collectRow
+		unit int32
+	}{
+		{"stack", collectRow{Market: marketNameAuction, Count: 3, StartPrice: -1, InstantPrice: 3000000}, 1000000},
+		{"bid", collectRow{Market: marketNameAuction, Count: 3, StartPrice: 2000000, InstantPrice: 3000000}, 3000000},
+		{"cera", collectRow{Market: marketNameCera, Count: 3, StartPrice: -1, InstantPrice: 200}, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var plan PlanResult
+			app.appendCollectActions([]collectRow{tc.row}, &plan)
+			action := plan.Actions[0]
+			if action.UnitPrice != tc.unit || action.TotalPrice != tc.row.InstantPrice || action.InstantPrice != tc.row.InstantPrice || action.Count != tc.row.Count || action.StartPrice != tc.row.StartPrice {
+				t.Fatalf("collector prices=%#v want unit %d and unchanged payment/listing fields", action, tc.unit)
+			}
+		})
+	}
 }
 
 func TestInvalidCustomPriceFileFallsBackToFormula(t *testing.T) {

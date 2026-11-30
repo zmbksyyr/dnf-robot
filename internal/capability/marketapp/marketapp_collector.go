@@ -18,6 +18,13 @@ type collectRow struct {
 	InstantPrice int32
 }
 
+func (r collectRow) unitPrice() int32 {
+	if r.Market == marketNameAuction && r.StartPrice == -1 && r.Count > 0 {
+		return int32(int64(r.InstantPrice) / int64(r.Count))
+	}
+	return r.InstantPrice
+}
+
 func (a *App) CollectPlan(req CollectRequest) (PlanResult, error) {
 	cfg := a.configSnapshot()
 	result := PlanResult{GeneratedAt: time.Now()}
@@ -114,10 +121,7 @@ func (a *App) collectPriceInRange(row collectRow, catalog map[uint32]catalogItem
 		item = catalogItem{ItemID: row.ItemID}
 	}
 	low, high := a.auctionPriceBounds(item)
-	price := row.InstantPrice
-	if row.StartPrice == -1 && row.Count > 0 {
-		price = int32(int64(row.InstantPrice) / int64(row.Count))
-	}
+	price := row.unitPrice()
 	return price >= low && price <= high
 }
 
@@ -227,7 +231,7 @@ func (a *App) appendCollectActions(rows []collectRow, result *PlanResult) {
 			Operation:    "collect",
 			ItemID:       row.ItemID,
 			Count:        row.Count,
-			UnitPrice:    row.InstantPrice,
+			UnitPrice:    row.unitPrice(),
 			TotalPrice:   row.InstantPrice,
 			OwnerID:      buyerID,
 			OwnerName:    cfg.SystemOwner.OwnerName,
