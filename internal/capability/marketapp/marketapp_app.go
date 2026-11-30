@@ -61,6 +61,7 @@ type App struct {
 	autoCancel      context.CancelFunc
 	lifecycleCtx    context.Context
 	lifecycleCancel context.CancelFunc
+	paymentDone     chan struct{}
 	autoRestart     bool
 	autoShutdown    bool
 
@@ -223,6 +224,8 @@ func New(db *sql.DB, sys *config.SysConfig, executors ActionExecutorFactory) (*A
 	app.itemInfo = app.ensureConfiguredCeraItemInfo()
 	app.ensureMarketTables(time.Now())
 	app.refreshMarketServiceStatuses()
+	app.paymentDone = make(chan struct{})
+	go app.paymentLoop(lifecycleCtx)
 	return app, nil
 }
 

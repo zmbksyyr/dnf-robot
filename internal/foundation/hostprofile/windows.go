@@ -91,7 +91,11 @@ func ProcessID(name string) (int, error) {
 		return 0, err
 	}
 	if !strings.EqualFold(filepath.Clean(syscall.UTF16ToString(buf[:size])), filepath.Clean(expected)) {
-		return 0, fmt.Errorf("%s PID belongs to another executable", name)
+		actual, actualErr := os.Stat(syscall.UTF16ToString(buf[:size]))
+		configured, configuredErr := os.Stat(expected)
+		if actualErr != nil || configuredErr != nil || !os.SameFile(actual, configured) {
+			return 0, fmt.Errorf("%s PID belongs to another executable", name)
+		}
 	}
 	// This is an ELF host, so also prove the pinned ELF is mapped at its
 	// declared address before accepting a PID left over from an earlier run.

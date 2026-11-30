@@ -88,6 +88,9 @@ func (a *App) Shutdown() {
 	if done != nil {
 		<-done
 	}
+	if a.paymentDone != nil {
+		<-a.paymentDone
+	}
 	a.logMu.Lock()
 	a.logClosed = true
 	if a.logWriter != nil {
