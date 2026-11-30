@@ -280,6 +280,11 @@ func (m *RobotManager) publishRobotConfigLocked(path string, base robotconfig.Ru
 		m.storeItemPool = nil
 		m.storePoolLock.Unlock()
 	}
+	if previous != nil && !previous.base.AutoActions && base.AutoActions {
+		m.autoMu.Lock()
+		m.autoEnabled = true
+		m.autoMu.Unlock()
+	}
 	if previous != nil && previous.base.AutoActions && !base.AutoActions {
 		m.autoMu.Lock()
 		supervisor := m.supervisor

@@ -78,6 +78,33 @@ func TestInvalidateRobotConfigCacheRefreshesImmediately(t *testing.T) {
 	}
 }
 
+func TestFileReloadReenablesAutoAfterWebStop(t *testing.T) {
+	manager := testRobotManagerWithConfig(t, "[auto]\nauto_actions = true\n")
+	manager.loadRobotConfig()
+	if _, err := manager.SetAutoEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	if manager.AutoStatus().Enabled {
+		t.Fatal("Web stop left automatic scheduling enabled")
+	}
+	path := layout.New(manager.cfg.ConfigDir).RobotConfig()
+	for _, enabled := range []bool{true, false, true} {
+		text := "[auto]\nauto_actions = false\n"
+		if enabled {
+			text = "[auto]\nauto_actions = true\n"
+		}
+		if err := os.WriteFile(path, []byte(text), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := manager.reloadRobotConfigFile(path); err != nil {
+			t.Fatal(err)
+		}
+		if got := manager.AutoStatus().Enabled; got != enabled {
+			t.Fatalf("file auto_actions=%t, automatic scheduling enabled=%t", enabled, got)
+		}
+	}
+}
+
 func BenchmarkLoadRobotConfigCached(b *testing.B) {
 	dir := b.TempDir()
 	paths := layout.New(dir)
