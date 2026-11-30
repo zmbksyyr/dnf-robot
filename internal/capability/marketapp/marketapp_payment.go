@@ -75,6 +75,10 @@ var paymentCallSites = []paymentCallSite{
 	{0x084d72bb, 0x08173c48, 1}, // successful commission
 	{0x084d6f5c, 0x08173d1c, 2}, // rejected principal
 	{0x084d704f, 0x08173d1c, 2}, // rejected commission
+	{0x08215468, 0x080cbc4e, 4}, // next purchase clears a settled pending transaction
+	{0x08215b48, 0x080cbc4e, 4}, // market search also releases the client's waiting command
+	{0x0821632a, 0x080cbc4e, 4}, // search without an item key
+	{0x084d6cd2, 0x084d6cda, 5}, // associate a delayed reply with its original auction
 }
 
 var paymentPointCallSites = []paymentCallSite{
@@ -271,7 +275,7 @@ func (r SQLRepository) ensurePaymentRoutines() error {
 			return err
 		}
 	}
-	for i, name := range []string{"robot_auction_hold_v2", "robot_auction_finish_v1"} {
+	for i, name := range []string{"robot_auction_hold_v3", "robot_auction_finish_v1"} {
 		if err := r.db.QueryRow(`SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='taiwan_billing' AND ROUTINE_NAME=?`, name).Scan(&count); err != nil {
 			return err
 		}

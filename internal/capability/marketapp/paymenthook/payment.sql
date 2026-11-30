@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS taiwan_billing.robot_auction_request (
   KEY listing (auction_id,buyer_id,listing_time)
 ) ENGINE=InnoDB;
 -- split
-CREATE PROCEDURE taiwan_billing.robot_auction_hold_v2(
+CREATE PROCEDURE taiwan_billing.robot_auction_hold_v3(
   IN p_purchase BIGINT UNSIGNED, IN p_fee BIGINT UNSIGNED,
   IN p_auction BIGINT UNSIGNED, IN p_buyer INTEGER UNSIGNED, OUT p_error INTEGER
 )
@@ -63,13 +63,16 @@ hold_body: BEGIN
   END IF;
   INSERT INTO taiwan_billing.robot_auction_payment
     VALUES(p_purchase,p_fee,v_account,v_amount,'held',NOW(),NOW());
-  -- The original ELF uses these schemas. Capture the listing and existing mail
-  -- before sending to point; old holds without this identity remain unresolved.
+  -- Point can still cache a listing deleted from SQL. Reject that stale order
+  -- before sending it to point so every new hold has a recoverable identity.
   INSERT INTO taiwan_billing.robot_auction_request
     (purchase_tran,auction_id,buyer_id,listing_time,owner_id,item_id,quantity,mail_floor)
     SELECT p_purchase,auction_id,p_buyer,occ_time,owner_id,item_id,add_info,
       (SELECT IFNULL(MAX(postal_id),0) FROM taiwan_cain_2nd.postal WHERE receive_charac_no=p_buyer)
     FROM taiwan_cain_auction_cera.auction_main WHERE auction_id=p_auction;
+  IF ROW_COUNT()<>1 THEN
+    ROLLBACK; SET p_error=19; LEAVE hold_body;
+  END IF;
   UPDATE taiwan_billing.cash_cera SET cera=cera-v_amount,mod_tran=p_purchase,mod_date=NOW() WHERE account=v_account;
   IF ROW_COUNT()<>1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='auction payment account disappeared'; END IF;
   COMMIT;

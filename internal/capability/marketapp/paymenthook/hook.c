@@ -1,10 +1,12 @@
 /* Game ELF da417c5e...: cdecl i386, original billing connection and mutex.
- * Only the five gold-auction call sites use these entries. */
+ * Entries are installed only at the documented auction call sites. */
 typedef unsigned long long u64;
 typedef _Bool boolean;
 typedef struct { unsigned type; u64 id __attribute__((packed)); } Bill;
 typedef struct { unsigned price; u64 auction __attribute__((packed)); unsigned fee; Bill purchase, commission; } Info;
+typedef struct { u64 auction; unsigned price, unused; Bill purchase, commission; } PrePay;
 _Static_assert(sizeof(Bill)==12 && sizeof(Info)==40, "game billing layout");
+_Static_assert(sizeof(PrePay)==40, "game pending payment layout");
 
 #define FN(address, result, ...) ((result (*)(__VA_ARGS__))(address))
 #define ENTRY __attribute__((force_align_arg_pointer, visibility("hidden")))
@@ -25,7 +27,7 @@ static int payment(void *cash, u64 purchase, u64 fee, int operation, u64 auction
     if (ok) {
         if (operation==2)
             ok=FN(0x083f41c0, boolean, void *, const char *, ...)(db,
-                "CALL taiwan_billing.robot_auction_hold_v2(%llu,%llu,%llu,%u,@robot_auction_error)",purchase,fee,auction,buyer);
+                "CALL taiwan_billing.robot_auction_hold_v3(%llu,%llu,%llu,%u,@robot_auction_error)",purchase,fee,auction,buyer);
         else
             ok=FN(0x083f41c0, boolean, void *, const char *, ...)(db,
                 "CALL taiwan_billing.robot_auction_finish_v1(%llu,%d,@robot_auction_error)",purchase,operation);
@@ -59,6 +61,62 @@ ENTRY boolean buy_hook(void *vending, void *user, Info *info, int amount, boolea
     cancel_hook(cash,&info->purchase);
     cancel_hook(cash,&info->commission);
     return 0;
+}
+
+/* Called in the original market-search and next-purchase dispatchers.
+ * SQL recovery settles money off-thread; CUser and PrePayInfo stay on the
+ * game's request thread. An unresolved hold continues to block purchases. */
+ENTRY unsigned pending_hook(void *user) {
+    unsigned buyer=FN(0x080cbc4e, unsigned, void *)(user);
+    void *manager=FN(0x08231f20, void *, void)();
+    PrePay *info=FN(0x082151b8, PrePay *, void *, unsigned)(manager,buyer);
+    if (info) {
+        void *guard;
+        void *cash=billing_cash();
+        char *db=(char *)cash+8;
+        int settled=0;
+        FN(0x0810544c, void, void *, void *)(&guard,(char *)cash+0x42094);
+        boolean ok=FN(0x083f41c0, boolean, void *, const char *, ...)(db,
+            "SELECT COUNT(*) FROM taiwan_billing.robot_auction_payment p "
+            "JOIN taiwan_billing.robot_auction_request q USING(purchase_tran) "
+            "WHERE p.purchase_tran=%llu AND p.fee_tran=%llu AND p.state='confirmed' "
+            "AND q.auction_id=%llu AND q.buyer_id=%u AND p.amount=%u "
+            "AND q.buyer_postal_id>q.mail_floor",info->purchase.id,info->commission.id,info->auction,buyer,info->price);
+        if (ok) ok=FN(0x083f4326, boolean, void *, boolean)(db,1);
+        if (ok) ok=FN(0x083f44bc, boolean, void *)(db);
+        if (ok) ok=FN(0x0811692c, boolean, void *, int, int *)(db,0,&settled);
+        FN(0x08105468, void, void *)(&guard);
+        if (ok && settled==1) {
+            FN(0x08692a08, void, void *, boolean)(user,0);
+            FN(0x084ed10e, void, void *, unsigned)(manager,buyer);
+            /* The client also waits for command 188. Notify the confirmed
+             * delivery using the original result packet layout and APIs:
+             * header(1,188), success=1, pay_type=1. No new billing or mail. */
+            unsigned packet[8];
+            FN(0x0858dd4c, void, void *)(packet);
+            FN(0x080cb8fc, void, void *, int, int)(packet,1,188);
+            FN(0x080cb920, void, void *, int)(packet,1);
+            FN(0x080cb920, void, void *, int)(packet,1);
+            FN(0x080cb958, void, void *, boolean)(packet,1);
+            FN(0x086485ba, void, void *, void *)(user,packet);
+            FN(0x0858de80, void, void *)(packet);
+            void *helper=*(void **)0x0941f734;
+            (*(void (**)(void *, void *))(*(char **)helper+0x2c))(helper,user);
+        }
+    }
+    return buyer;
+}
+
+/* A delayed old reply must not clear or settle the next purchase. The real
+ * point reply carries the auction at packed offset 14 and price at offset 8. */
+ENTRY int result_hook(void *self, void *user, char *data, int length) {
+    if (length>=22 && *(unsigned *)data==1) {
+        unsigned buyer=FN(0x080cbc4e, unsigned, void *)(user);
+        void *manager=FN(0x08231f20, void *, void)();
+        PrePay *info=FN(0x082151b8, PrePay *, void *, unsigned)(manager,buyer);
+        if (!info || info->auction!=*(u64 *)(data+14) || info->price!=*(unsigned *)(data+8)) return 0;
+    }
+    return FN(0x084d6cda, int, void *, void *, char *, int)(self,user,data,length);
 }
 
 /* Point ELF 0339aa6c...: only the buyer insert in SEND_PACKAGE_BY_EXPIRE.
