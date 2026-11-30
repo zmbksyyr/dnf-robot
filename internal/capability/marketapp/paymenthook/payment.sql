@@ -8,8 +8,22 @@ CREATE TABLE IF NOT EXISTS taiwan_billing.robot_auction_payment (
   updated_at DATETIME NOT NULL
 ) ENGINE=InnoDB;
 -- split
-CREATE PROCEDURE taiwan_billing.robot_auction_hold_v1(
-  IN p_purchase BIGINT UNSIGNED, IN p_fee BIGINT UNSIGNED, OUT p_error INTEGER
+CREATE TABLE IF NOT EXISTS taiwan_billing.robot_auction_request (
+  purchase_tran BIGINT UNSIGNED PRIMARY KEY,
+  auction_id BIGINT UNSIGNED NOT NULL,
+  buyer_id INTEGER UNSIGNED NOT NULL,
+  listing_time DATETIME NOT NULL,
+  owner_id INTEGER UNSIGNED NOT NULL,
+  item_id INTEGER UNSIGNED NOT NULL,
+  quantity INTEGER UNSIGNED NOT NULL,
+  mail_floor BIGINT UNSIGNED NOT NULL,
+  buyer_postal_id INTEGER UNSIGNED NOT NULL DEFAULT 0,
+  KEY listing (auction_id,buyer_id,listing_time)
+) ENGINE=InnoDB;
+-- split
+CREATE PROCEDURE taiwan_billing.robot_auction_hold_v2(
+  IN p_purchase BIGINT UNSIGNED, IN p_fee BIGINT UNSIGNED,
+  IN p_auction BIGINT UNSIGNED, IN p_buyer INTEGER UNSIGNED, OUT p_error INTEGER
 )
 hold_body: BEGIN
   DECLARE v_account VARCHAR(30);
@@ -49,6 +63,13 @@ hold_body: BEGIN
   END IF;
   INSERT INTO taiwan_billing.robot_auction_payment
     VALUES(p_purchase,p_fee,v_account,v_amount,'held',NOW(),NOW());
+  -- The original ELF uses these schemas. Capture the listing and existing mail
+  -- before sending to point; old holds without this identity remain unresolved.
+  INSERT INTO taiwan_billing.robot_auction_request
+    (purchase_tran,auction_id,buyer_id,listing_time,owner_id,item_id,quantity,mail_floor)
+    SELECT p_purchase,auction_id,p_buyer,occ_time,owner_id,item_id,add_info,
+      (SELECT IFNULL(MAX(postal_id),0) FROM taiwan_cain_2nd.postal WHERE receive_charac_no=p_buyer)
+    FROM taiwan_cain_auction_cera.auction_main WHERE auction_id=p_auction;
   UPDATE taiwan_billing.cash_cera SET cera=cera-v_amount,mod_tran=p_purchase,mod_date=NOW() WHERE account=v_account;
   IF ROW_COUNT()<>1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='auction payment account disappeared'; END IF;
   COMMIT;

@@ -72,7 +72,14 @@ func (a *App) ensureMarketServices(markets []string) map[string]bool {
 			return ready
 		}
 	}
-	return a.ensureMarketServiceSet(services)
+	ready := a.ensureMarketServiceSet(services)
+	if needed[marketServiceNamePoint] && ready[marketServiceNamePoint] {
+		if err := a.ensureCeraPayment(); err != nil {
+			a.appendLog(LogEvent{Type: "cera_payment", Market: marketServiceNamePoint, Status: marketLogStatusFailed, Message: err.Error()})
+			ready[marketServiceNamePoint] = false
+		}
+	}
+	return ready
 }
 
 func (a *App) ensureMarketServiceSet(services []marketServiceSpec) map[string]bool {
