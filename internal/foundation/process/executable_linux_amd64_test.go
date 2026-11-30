@@ -16,6 +16,12 @@ import (
 // Execute code in a real compat process, across two stop/resume cycles. This
 // checks the ptrace register ABI, mmap2, instruction restoration and munmap.
 func TestExecutableMemoryI386(t *testing.T) {
+	for _, source := range []string{"executable_i386.s", "executable_i386_vdso.s"} {
+		t.Run(source, func(t *testing.T) { testExecutableMemoryI386(t, source) })
+	}
+}
+
+func testExecutableMemoryI386(t *testing.T, source string) {
 	for _, tool := range []string{"as", "ld"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip(err)
@@ -23,7 +29,7 @@ func TestExecutableMemoryI386(t *testing.T) {
 	}
 	dir := t.TempDir()
 	obj, image := filepath.Join(dir, "child.o"), filepath.Join(dir, "child")
-	if out, err := exec.Command("as", "--32", "testdata/executable_i386.s", "-o", obj).CombinedOutput(); err != nil {
+	if out, err := exec.Command("as", "--32", filepath.Join("testdata", source), "-o", obj).CombinedOutput(); err != nil {
 		t.Fatalf("assemble: %v %s", err, out)
 	}
 	if out, err := exec.Command("ld", "-m", "elf_i386", obj, "-o", image).CombinedOutput(); err != nil {
