@@ -18,8 +18,8 @@ func TestLeaveGuildRequiresReplyAndPersistentMembership(t *testing.T) {
 		close     bool
 		wantError string
 	}{
-		{name: "confirmed", body: append([]byte{1, 0}, guildInviteTestBody([]byte("guild"), []byte("robot"))...)},
-		{name: "not persisted", body: append([]byte{1, 0}, guildInviteTestBody([]byte("guild"), []byte("robot"))...), persisted: 7, wantError: "persistence not confirmed"},
+		{name: "confirmed", body: append([]byte{1, 1}, guildInviteTestBody([]byte("guild"), []byte("robot"))...)},
+		{name: "not persisted", body: append([]byte{1, 1}, guildInviteTestBody([]byte("guild"), []byte("robot"))...), persisted: 7, wantError: "persistence not confirmed"},
 		{name: "no guild", body: []byte{0, 34}, persisted: 7, wantError: "server error 34"},
 		{name: "guild area", body: []byte{0, 19}, persisted: 7, wantError: "server error 19"},
 		{name: "closed", close: true, persisted: 7, wantError: "session closed"},
@@ -61,7 +61,7 @@ func TestLeaveGuildRequiresReplyAndPersistentMembership(t *testing.T) {
 				r.closeOutUnsafe()
 			} else {
 				// Neither a malformed response nor the wrong flag confirms it.
-				malformed := makeEncryptedPartyRecvPacket(t, r.Cipher, 156, append([]byte{1, 0}, make([]byte, 14)...))
+				malformed := makeEncryptedPartyRecvPacket(t, r.Cipher, 156, append([]byte{1, 1}, make([]byte, 14)...))
 				r.parsePacket(malformed)
 				malformed[0] = 1
 				r.parsePacket(malformed)

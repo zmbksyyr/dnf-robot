@@ -121,7 +121,7 @@ func (r *RobotVo) handleGuildLeaveReplyUnsafe(packet robotInboundPacket) {
 			r.finishGuildLeaveUnsafe(fmt.Errorf("guild leave rejected: server error %d", body[1]))
 			return
 		}
-		if body[0] != 1 || body[1] != 0 {
+		if body[0] != 1 || body[1] != 1 {
 			continue
 		}
 		// Success carries two length-prefixed names; validate both before
