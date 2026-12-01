@@ -163,7 +163,7 @@ func TestDungeonDamageUpdatesVictimAndRegroupsWithoutWaitingForDeathNotice(t *te
 			now := time.Unix(100, 0)
 			world, self, leader, victim := navigationTestWorld(now)
 			before := world.actors[victim].position
-			world.planNavigation(self, leader, now)
+			world.planNavigation(self, leader, now, 70)
 			r := &RobotVo{partyDungeonWorld: world, partyDungeonEnteredAt: now,
 				partySelfPeer: partyIPPeer{uniqueID: 5, slot: 1, slotKnown: true}}
 			peer := partyIPPeer{uniqueID: 4, slot: 0, slotKnown: true}
@@ -184,7 +184,7 @@ func TestDungeonDamageUpdatesVictimAndRegroupsWithoutWaitingForDeathNotice(t *te
 					t.Fatal("attacker was treated as the damaged actor")
 				}
 			}
-			position, move, active := r.partyDungeonWorld.planNavigation(self, leader, now.Add(2*time.Second))
+			position, move, active := r.partyDungeonWorld.planNavigation(self, leader, now.Add(2*time.Second), 70)
 			if !active || !move || position.x != 122 || r.partyDungeonWorld.target != [4]byte{} {
 				t.Fatalf("last target's HP reached zero without regrouping: position=%+v target=%x", position, r.partyDungeonWorld.target)
 			}

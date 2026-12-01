@@ -10,13 +10,15 @@ Robot 接收真实队伍广播，维护当前房间的角色、怪物、位置�
 | 房间和怪物状态 | `party_dungeon_world.go`、`party_dungeon_motion.go` |
 | 跟随、追击和目标选择 | `party_dungeon_follow.go`、`party_dungeon_navigation.go` |
 | 技能状态、冷却与随机轮换 | `party_dungeon_skill.go`、`party_dungeon_skill_wire.go` |
-| 普攻与男法攻击对象 | `party_dungeon_attack.go`、`party_dungeon_projectile.go` |
+| 普攻、男法及男枪弩炮攻击对象 | `party_dungeon_attack.go`、`party_dungeon_projectile.go`、`party_dungeon_gunner.go` |
 | PVF 技能与初始参数 | `internal/capability/pvf/pvf_skill*.go` |
 | 创建角色时点满职业技能 | `internal/scheduler/repository/repository_robot_skills.go` |
 
 561 是服务端 Anti 加密外包，内含选图、进房等通知；它不等同于队伍技能动作。已实现 1–19 类算法、尾部处理和 CRC 校验，真实 27 / 28 / 29 通知已有解密对照。解密实现是当前路线的必要依赖。
 
 男法普攻在 state8 后按采集到的四个关键帧发送 24202 对象创建，命中或超时后销毁。其余职业不能仅替换对象编号就视为已支持。
+
+男枪弩炮按原客户端采集的准备、开火状态及运动描述创建独立子弹，使用 240 像素接敌距离并对齐纵向位置；命中或超时后销毁。2026-12-02 Windows Native 与 WSL 原 ELF 的真人客户端实战分别捕获 1 次、换房后 3 次新建 22014 子弹的同引用 HIT / HP_DAMAGE / HP 归零 / 销毁链，每次实际伤害 38，内外校验通过；真人仅移动、组队和选图，未按攻击键。原始包、画面及恢复记录见工作区 `x/evidence/V-61_both_gunner_range_verified_20261202.json`。本次只验收男枪弩炮低目标下射普攻；22013 上射只有原包字节对照，其余武器、技能和真实资源结算仍待实战。
 
 新角色按 PVF 的职业、转职和技能等级上限初始化两套技能树，覆盖 11 个职业目录。运行时只选择已学会、参数已知、材料消耗为空且冷却就绪的候选；先随机选技能，再随机选该技能的状态，存在其他选择时避免连续重复。
 

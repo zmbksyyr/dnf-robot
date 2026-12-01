@@ -59,7 +59,7 @@ func TestNavigationKeepsTargetAndApproachSideUnderCrowding(t *testing.T) {
 	// active longer than the previously imposed three-second expiry.
 	for i := 0; i < 70; i++ {
 		at := now.Add(time.Duration(i) * partyDungeonNavigationInterval)
-		position, move, active := world.planNavigation(self, leader, at)
+		position, move, active := world.planNavigation(self, leader, at, 70)
 		if !active || position.x > 230 || position.x < world.actors[self].position.x || position.y != 300 {
 			t.Fatalf("approach crossed target or reversed: tick=%d position=%+v", i, position)
 		}
@@ -92,7 +92,7 @@ func TestNavigationHoldsAttackRangeInsteadOfRetreatingFromApproachingEnemy(t *te
 		actor = world.actors[enemy]
 		actor.position.x, actor.seenAt = x, at
 		world.actors[enemy] = actor
-		position, move, active := world.planNavigation(self, leader, at)
+		position, move, active := world.planNavigation(self, leader, at, 70)
 		if move || !active || position.x != 230 {
 			t.Fatalf("retreated or crossed a nearby enemy at x=%f: %+v", x, position)
 		}
@@ -127,7 +127,7 @@ func TestClearedRoomFollowStopsBeforeStationaryLeaderAtEntrance(t *testing.T) {
 		actor.position = initialPosition
 		world.actors[self] = actor
 		for i := 0; i < 20; i++ {
-			position, move, active := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval))
+			position, move, active := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval), 70)
 			distance := math.Hypot(float64(position.x-1265), float64(position.y-151))
 			if !active || distance < 79.99 {
 				t.Fatalf("follow crossed into the entrance or fell back to exact replay: combat=%t step=%d distance=%f", combatObserved, i, distance)
@@ -148,7 +148,7 @@ func TestClearedRoomFollowStopsBeforeStationaryLeaderAtEntrance(t *testing.T) {
 	actor.position.x += 200
 	world.actors[leader] = actor
 	before := world.actors[self].position
-	position, move, active := world.planNavigation(self, leader, now.Add(10*time.Second))
+	position, move, active := world.planNavigation(self, leader, now.Add(10*time.Second), 70)
 	if !active || !move || position.x <= before.x {
 		t.Fatal("follower did not resume after the leader moved onward")
 	}
@@ -164,14 +164,14 @@ func TestClearedRoomFollowClosesUpAfterLeaderLeavesEntry(t *testing.T) {
 	actor := world.actors[leader]
 	actor.position = partyDungeonPosition{x: 830, y: 151, known: 7}
 	world.actors[leader] = actor
-	world.planNavigation(self, leader, now)
+	world.planNavigation(self, leader, now, 70)
 	actor.position = partyDungeonPosition{x: 1499, y: 268.82114, known: 7}
 	world.actors[leader] = actor
 	actor = world.actors[self]
 	actor.position = partyDungeonPosition{x: 1419.5101, y: 270.33588, known: 7}
 	world.actors[self] = actor
 	for i := 1; i <= 5; i++ {
-		position, move, active := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval))
+		position, move, active := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval), 70)
 		if !active {
 			t.Fatal("departed leader follow fell back to replay")
 		}
@@ -202,7 +202,7 @@ func TestClearedRoomFollowReachesUpperGateAfterLeaderDepartsEntry(t *testing.T) 
 	actor.position = partyDungeonPosition{x: 1265, y: 172.5058136, known: 7}
 	world.actors[self] = actor
 	for i := 0; i < 3; i++ {
-		position, move, active := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval))
+		position, move, active := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval), 70)
 		if !active {
 			t.Fatal("active return fell back to replay")
 		}
@@ -231,7 +231,7 @@ func TestStationaryEntryRegroupApproachesInsidePointFromTheSide(t *testing.T) {
 	actor.room, actor.position = [2]byte{2, 0}, partyDungeonPosition{x: 256.86816, y: 232.92935, known: 7}
 	world.actors[self] = actor
 	for i := 0; i < 65; i++ {
-		position, move, active := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval))
+		position, move, active := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval), 70)
 		if !active || position.x > 1140 && position.y > 300 {
 			t.Fatalf("sideways regroup crossed the entrance trigger: %+v", position)
 		}
@@ -248,11 +248,11 @@ func TestStationaryEntryRegroupApproachesInsidePointFromTheSide(t *testing.T) {
 func TestNavigationFollowsAfterDeathAndResetsAtRoomBoundary(t *testing.T) {
 	now := time.Unix(100, 0)
 	world, self, leader, enemy := navigationTestWorld(now)
-	world.planNavigation(self, leader, now)
+	world.planNavigation(self, leader, now, 70)
 	actor := world.actors[enemy]
 	actor.dead = true
 	world.actors[enemy] = actor
-	position, move, active := world.planNavigation(self, leader, now.Add(time.Second))
+	position, move, active := world.planNavigation(self, leader, now.Add(time.Second), 70)
 	if !active || !move || position.x <= 100 || world.target != [4]byte{} {
 		t.Fatalf("did not approach leader after last enemy died: %+v target=%x", position, world.target)
 	}
@@ -263,7 +263,7 @@ func TestNavigationFollowsAfterDeathAndResetsAtRoomBoundary(t *testing.T) {
 	}
 	world, self, leader, enemy = navigationTestWorld(now)
 	delete(world.actors, enemy)
-	if _, move, active := world.planNavigation(self, leader, now); !active || !move {
+	if _, move, active := world.planNavigation(self, leader, now, 70); !active || !move {
 		t.Fatal("already cleared room did not use independent follow navigation")
 	}
 }
@@ -276,21 +276,21 @@ func TestNavigationBoundsLateTicksAndRequiresKnownPosition(t *testing.T) {
 	world.actors[enemy] = actor
 	for _, at := range []time.Time{now, now.Add(200 * time.Millisecond), now.Add(2 * time.Second)} {
 		before := world.actors[self].position
-		position, move, active := world.planNavigation(self, leader, at)
+		position, move, active := world.planNavigation(self, leader, at, 70)
 		if !move || !active || math.Hypot(float64(position.x-before.x), float64(position.y-before.y)) > 40.001 {
 			t.Fatalf("late tick teleported: before=%+v after=%+v", before, position)
 		}
 		actor := world.actors[self]
 		actor.position = position
 		world.actors[self] = actor
-		if _, move, _ := world.planNavigation(self, leader, at.Add(time.Millisecond)); move {
+		if _, move, _ := world.planNavigation(self, leader, at.Add(time.Millisecond), 70); move {
 			t.Fatal("duplicate tick moved again")
 		}
 	}
 	actor = world.actors[self]
 	actor.position.known = 1
 	world.actors[self] = actor
-	if _, move, _ := world.planNavigation(self, leader, now.Add(3*time.Second)); move {
+	if _, move, _ := world.planNavigation(self, leader, now.Add(3*time.Second), 70); move {
 		t.Fatal("invented an unknown position")
 	}
 }

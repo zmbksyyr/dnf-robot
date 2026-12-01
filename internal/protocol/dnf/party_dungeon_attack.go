@@ -18,7 +18,8 @@ const (
 )
 
 // Original captures establish three swordman/female-mage swings and four
-// male-mage swings. Male gunner still uses its observed first attack.
+// male-mage swings. A male gunner with a captured weapon profile prepares,
+// shoots, then emits its separately owned bullet.
 func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bool {
 	if !shared.PartySkillEnabled() || !r.partySkillLoaded || (r.partySkillJob != 0 && r.partySkillJob != 2 && r.partySkillJob != 3 && r.partySkillJob != 8) || now.Before(r.partyBasicAttackNextAt) {
 		return false
@@ -44,7 +45,13 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 		r.partyBasicAttackTarget = [4]byte{}
 		return false
 	}
-	if !ok || !partyCloseAttackInRange(position, target) {
+	inRange := partyCloseAttackInRange(position, target)
+	gunner := r.partyGunnerBowgunUnsafe()
+	if gunner {
+		inRange = position.known&3 == 3 && target.known&3 == 3 &&
+			math.Abs(float64(target.x-position.x)) <= 300 && math.Abs(float64(target.y-position.y)) <= 25
+	}
+	if !ok || !inRange {
 		r.partyBasicAttackStep = 0
 		r.partyBasicAttackTarget = [4]byte{}
 		return false
@@ -57,9 +64,16 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 		return false
 	}
 	step := r.partyBasicAttackStep
-	attack := buildPartySkillStateBody(r.partySelfPeer.uniqueID, 8, []byte{step}, partySkillToken(r.UID, now))
+	stateData := []byte{step}
+	if gunner && step == 1 {
+		stateData = []byte{0, 0}
+		if target.z < 60 {
+			stateData[1] = 1
+		}
+	}
+	attack := buildPartySkillStateBody(r.partySelfPeer.uniqueID, 8, stateData, partySkillToken(r.UID, now))
 	if r.partyDungeonLegacySkills {
-		attack = buildPartyLegacySkillStateBody(r.partySelfPeer.uniqueID, 8, []byte{step}, partySkillToken(r.UID, now))
+		attack = buildPartyLegacySkillStateBody(r.partySelfPeer.uniqueID, 8, stateData, partySkillToken(r.UID, now))
 	}
 	if _, err := r.sendPartyReliableUnsafe(conn, peer, r.partyDungeonFlags, [][]byte{face, attack}, "skill-cast", now); err != nil {
 		return false
@@ -67,12 +81,18 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 	if r.partySkillJob == 8 {
 		r.queuePartyMageProjectileUnsafe(now, step, position, target)
 	}
+	if gunner && step == 1 {
+		r.queuePartyGunnerBowgunUnsafe(now, position, target)
+	}
 	r.partyDungeonWorld.noteTargetAttack(targetID, now)
 	r.recordPartyDungeonBodyUnsafe(peer.accID, "TX", attack)
 	r.partyBasicAttackNextAt = now.Add(partyBasicAttackInterval)
 	r.partyBasicAttackStep = 0
 	r.partyBasicAttackTarget = [4]byte{}
 	lastStep := byte(0)
+	if gunner {
+		lastStep = 1
+	}
 	if r.partySkillJob == 0 || r.partySkillJob == 3 {
 		lastStep = 2
 	}
@@ -86,6 +106,9 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 		if r.partySkillJob == 0 {
 			// Original swordman state8/[0,1,2] advances after 545/540 ms.
 			r.partyBasicAttackNextAt = now.Add(partySwordComboInterval)
+		}
+		if gunner {
+			r.partyBasicAttackNextAt = now.Add(200 * time.Millisecond)
 		}
 		if r.partySkillJob == 3 {
 			// The original client sample advances after about 376/625 ms.

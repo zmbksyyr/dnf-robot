@@ -91,7 +91,7 @@ func TestRoomEntryStagesInwardInEachDirectionAndWaitsForLoading(t *testing.T) {
 			world.actors[leader] = actor
 			// New-room UDP can beat the server notification. It must not
 			// relabel the old position or start chasing in that room yet.
-			if _, move, active := world.planNavigation(self, leader, now); move || !active {
+			if _, move, active := world.planNavigation(self, leader, now, 70); move || !active {
 				t.Fatal("peer room changed before server loading")
 			}
 			r := &RobotVo{partyDungeonWorld: world, partySelfPeer: partyIPPeer{uniqueID: 5}}
@@ -99,7 +99,7 @@ func TestRoomEntryStagesInwardInEachDirectionAndWaitsForLoading(t *testing.T) {
 			// START_GAME and START_MAP may both reset an empty world.
 			r.markPartyDungeonEnteredUnsafe(now)
 			r.partyDungeonWorld.actors = map[[4]byte]partyDungeonActor{leader: actor}
-			position, move, active := r.partyDungeonWorld.planNavigation(self, leader, now)
+			position, move, active := r.partyDungeonWorld.planNavigation(self, leader, now, 70)
 			if !move || !active || position.x != tc.wantX || position.y != tc.wantY || position.known != 7 {
 				t.Fatalf("did not initialize inside %s entrance: %+v", tc.name, position)
 			}

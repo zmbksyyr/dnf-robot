@@ -42,7 +42,7 @@ type partyDungeonNavigation struct {
 // plan approaches attack distance, then follows the leader when no live target
 // remains. Once in range, an approaching monster must not push the Robot into
 // continually retreating to preserve an exact offset.
-func (world *partyDungeonWorld) planNavigation(self, leader [4]byte, now time.Time) (partyDungeonPosition, bool, bool) {
+func (world *partyDungeonWorld) planNavigation(self, leader [4]byte, now time.Time, attackDistance float32) (partyDungeonPosition, bool, bool) {
 	position := world.actors[self].position
 	leaderActor := world.actors[leader]
 	if leaderActor.position.known&3 == 3 && (!world.entryFromKnown || leaderActor.room != world.entryFrom) &&
@@ -130,10 +130,10 @@ func (world *partyDungeonWorld) planNavigation(self, leader [4]byte, now time.Ti
 	navigation.nextAt = now.Add(partyDungeonNavigationInterval)
 	if enemy {
 		switch {
-		case target.x-position.x > 70:
-			target.x -= 70
-		case position.x-target.x > 70:
-			target.x += 70
+		case target.x-position.x > attackDistance:
+			target.x -= attackDistance
+		case position.x-target.x > attackDistance:
+			target.x += attackDistance
 		default:
 			target.x = position.x
 		}
@@ -182,7 +182,13 @@ func (r *RobotVo) navigatePartyDungeonUnsafe(conn *net.UDPConn, now time.Time) b
 	}
 	self := partyDungeonPlayerReference(r.partySelfPeer.uniqueID)
 	before := r.partyDungeonWorld.actors[self].position
-	position, move, active := r.partyDungeonWorld.planNavigation(self, partyDungeonPlayerReference(peer.uniqueID), now)
+	// Choose the approach using the real job and weapon before the first cast.
+	r.ensurePartySkillProfileUnsafe()
+	attackDistance := float32(70)
+	if r.partyGunnerBowgunUnsafe() {
+		attackDistance = 240
+	}
+	position, move, active := r.partyDungeonWorld.planNavigation(self, partyDungeonPlayerReference(peer.uniqueID), now, attackDistance)
 	if !now.Before(r.partyDungeonMoveDiagAt) {
 		r.partyDungeonMoveDiagAt = now.Add(partyDungeonMoveDiagInterval)
 		leader := r.partyDungeonWorld.actors[partyDungeonPlayerReference(peer.uniqueID)].position
