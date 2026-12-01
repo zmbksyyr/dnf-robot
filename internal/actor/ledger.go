@@ -188,6 +188,19 @@ func (l *Ledger) BlockedUIDSet() map[int]struct{} {
 	return out
 }
 
+func (l *Ledger) AutoExcludedUIDSet() map[int]struct{} {
+	l.indexMu.RLock()
+	defer l.indexMu.RUnlock()
+	out := make(map[int]struct{}, len(l.blockedUID)+len(l.rejectedUID))
+	for uid := range l.blockedUID {
+		out[uid] = struct{}{}
+	}
+	for uid := range l.rejectedUID {
+		out[uid] = struct{}{}
+	}
+	return out
+}
+
 func (l *Ledger) TryLeaseUID(uid int, actor *Actor) bool {
 	if uid <= 0 || actor == nil {
 		return false

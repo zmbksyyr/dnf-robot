@@ -128,14 +128,20 @@ func (s *RobotSupervisor) acquireUIDs(rc robotconfig.RuntimeConfig, actors []*ac
 	if len(actors) == 0 {
 		return nil
 	}
-	robots, err := s.manager.repo().SelectRobots(robotcap.CommandRequest{Count: rc.MaxOnlineRobots})
+	excluded := s.ledger.AutoExcludedUIDSet()
+	robots, err := s.manager.repo().SelectRobots(robotcap.CommandRequest{Count: rc.MaxOnlineRobots + len(excluded)})
 	if err != nil {
 		robotLogf("[RobotSupervisor] select_robots_failed err=%v\n", err)
 		return nil
 	}
 	out := make([]actorLease, 0, len(actors))
 	nextActor := 0
+	eligible := 0
 	for _, robot := range robots {
+		if _, skip := excluded[robot.UID]; skip {
+			continue
+		}
+		eligible++
 		if nextActor >= len(actors) {
 			return out
 		}
@@ -150,9 +156,9 @@ func (s *RobotSupervisor) acquireUIDs(rc robotconfig.RuntimeConfig, actors []*ac
 		return out
 	}
 	target := robotconfig.TargetCapacity(rc)
-	createRoom := robotconfig.CreateRoom(rc, len(robots))
+	createRoom := robotconfig.CreateRoom(rc, eligible)
 	if createRoom <= 0 {
-		robotLogf("[RobotSupervisor] create_blocked_by_target existing=%d target=%d need=%d blocked=%d\n", len(robots), target, need, s.ledger.BlockedCount())
+		robotLogf("[RobotSupervisor] create_blocked_by_target eligible=%d target=%d need=%d excluded=%d\n", eligible, target, need, len(excluded))
 		return out
 	}
 	if need > createRoom {
