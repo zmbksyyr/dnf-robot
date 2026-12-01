@@ -306,6 +306,25 @@ func TestPartyRealtimePureRobotsTriggersServerSideRecovery(t *testing.T) {
 	}
 }
 
+func TestPartyRecoveryRecognizesSelfOutsideCreationRange(t *testing.T) {
+	conn := &captureSessionConn{}
+	// Existing robots can remain online after the creation range changes.
+	vo := &RobotVo{UID: 18000044, State: StateRun, Conn: conn, Cipher: newPartyTestCipher(t), partyHumanObserved: true}
+	vo.partySelfPeer = partyIPPeer{uniqueID: 0x2222, accID: vo.UID, slot: 1, slotKnown: true}
+	vo.partyPeers[0] = partyIPPeer{uniqueID: 0x1111, accID: 19000000, slot: 0, slotKnown: true}
+	identities := []partyRealtimeIdentity{{uniqueID: 0x2222, slot: 0}}
+
+	vo.rememberPartyRealtimeIdentitiesUnsafe(identities)
+	vo.rememberPartyRealtimeIdentitiesUnsafe(identities)
+
+	if !vo.ReturnSelectPending || !vo.partyRecovery {
+		t.Fatal("existing robot outside creation range did not recover its orphaned party")
+	}
+	if len(conn.written) < 3 || binary.LittleEndian.Uint16(conn.written[1:3]) != 7 {
+		t.Fatalf("party recovery did not use command 7: %x", conn.written)
+	}
+}
+
 func TestPartyRealtimeSingleRosterBecomesAuthoritativeAfterStableDelay(t *testing.T) {
 	conn := &captureSessionConn{}
 	vo := &RobotVo{UID: 17000026, State: StateRun, Conn: conn, Cipher: newPartyTestCipher(t), partyHumanObserved: true}

@@ -18,7 +18,7 @@ func (r *RobotVo) observePartyAccountsUnsafe(peers []partyIPPeer) {
 }
 
 func (r *RobotVo) partyRosterIsPureRobotUnsafe(self partyIPPeer, peers []partyIPPeer) bool {
-	if self.accID != r.UID || !isPartyRobotAccount(self.accID) {
+	if self.accID != r.UID {
 		return false
 	}
 	for _, peer := range peers {
