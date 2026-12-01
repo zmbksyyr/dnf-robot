@@ -9,6 +9,11 @@ import (
 )
 
 func TestRequiresValidKeypair(t *testing.T) {
+	for _, cmd := range []string{"robotsLeaveGuild", "robotsLeaveGuildAsync"} {
+		if !RequiresValidKeypair(cmd) {
+			t.Fatalf("%s should require a valid keypair", cmd)
+		}
+	}
 	if !RequiresValidKeypair("robotsOnline") {
 		t.Fatal("robotsOnline should require a valid keypair")
 	}

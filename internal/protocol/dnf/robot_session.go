@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/binary"
+	"fmt"
 	"net"
 	"strconv"
 	"sync"
@@ -121,6 +122,7 @@ type RobotVo struct {
 	sceneCategory        sceneCategoryInfo
 	ReturnSelectPending  bool
 	ReturnSelectRejected bool
+	guildLeavePending    chan error
 	RunStartTime         uint32
 	IsWaitingItemList    bool
 	MoveType             uint8
@@ -518,6 +520,7 @@ func (r *RobotVo) TryCloseOut() bool {
 }
 
 func (r *RobotVo) closeOutUnsafe() {
+	r.finishGuildLeaveUnsafe(fmt.Errorf("guild leave interrupted: session closed"))
 	r.partyDungeonInMap = false
 	r.partyDungeonReturnPending = false
 	r.inventoryChecksumSeed, r.inventoryChecksumSeedKnown = 0, false

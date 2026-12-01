@@ -81,6 +81,8 @@ func RequiresValidKeypair(cmd string) bool {
 		"robotsStore",
 		"robotsStoreAsync",
 		"robotsLogout",
+		"robotsLeaveGuild",
+		"robotsLeaveGuildAsync",
 		"robotsLogoutAsync",
 		"autoStart":
 		return true

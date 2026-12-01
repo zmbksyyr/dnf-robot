@@ -60,6 +60,12 @@ func (m *RobotManager) MoveManaged(req robotcap.CommandRequest) (robotcap.Comman
 	return m.actorCommandManaged(req, actormodel.CommandMove, "move")
 }
 
+func (m *RobotManager) LeaveGuildManaged(req robotcap.CommandRequest) (robotcap.CommandResult, error) {
+	m.mutationMu.RLock()
+	defer m.mutationMu.RUnlock()
+	return m.actorCommandManaged(req, actormodel.CommandLeaveGuild, "leave_guild")
+}
+
 func (m *RobotManager) ShoutManaged(req robotcap.CommandRequest, world bool) (robotcap.CommandResult, error) {
 	m.mutationMu.RLock()
 	defer m.mutationMu.RUnlock()

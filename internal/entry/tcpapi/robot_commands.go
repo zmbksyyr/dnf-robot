@@ -31,6 +31,23 @@ func handleRobotCommand(cmd, pkt string, manager *scheduler.RobotManager) (strin
 			logRobotCommandResult("robotsOnlineAsync", res, err)
 			return robotcap.CommandOperationSummary(res, err), err
 		}), true
+	case "robotsLeaveGuild":
+		req, err := parseRobotCommand(pkt)
+		if err != nil {
+			return wrapResult(map[string]interface{}{"ok": false, "error": err.Error()}), true
+		}
+		res, err := manager.LeaveGuildManaged(req)
+		return wrapResult(map[string]interface{}{"ok": err == nil && res.Failed == 0, "error": errString(err), "result": res}), true
+	case "robotsLeaveGuildAsync":
+		req, err := parseRobotCommand(pkt)
+		if err != nil {
+			return wrapResult(map[string]interface{}{"ok": false, "error": err.Error()}), true
+		}
+		return queueRobotAction(manager, cmd, robotcap.CommandRequestScope(req), func() (string, error) {
+			res, err := manager.LeaveGuildManaged(req)
+			logRobotCommandResult(cmd, res, err)
+			return robotcap.CommandOperationSummary(res, err), err
+		}), true
 	case "robotsMove":
 		req, err := parseRobotCommand(pkt)
 		if err != nil {

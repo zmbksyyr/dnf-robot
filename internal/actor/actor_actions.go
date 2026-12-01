@@ -70,6 +70,13 @@ func (a *Actor) handleCommand(cmd Command) robotcap.ActionResult {
 			return res
 		}
 		return a.runtime.Move(uid)
+	case CommandLeaveGuild:
+		if runtime, ok := a.runtime.(interface {
+			LeaveGuild(int) robotcap.ActionResult
+		}); ok {
+			return runtime.LeaveGuild(uid)
+		}
+		return robotcap.ActionResult{UID: uid, State: robotcap.ActionStateFailed, Message: "guild leave is unavailable"}
 	case CommandShoutLocal:
 		if res, ok := a.ensureOnlineForCommand(); !ok {
 			return res

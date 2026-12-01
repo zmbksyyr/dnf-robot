@@ -1,5 +1,6 @@
 const I18N_MESSAGES={
 en:{
+'action.leave_guild':'Leave guild',
 'page.title':'TW Robot Web','language.switch':'中文','header.runtime':'Runtime','header.compat':'Compat','header.ports':'Ports','header.diag':'Diag','header.purge':'Purge','header.logout':'Logout',
 'card.robot':'Robot','card.game_port':'Game port','card.services':'Services','card.database':'Database','card.key':'Key','card.auto':'Auto','card.online_target':'Online / Target','card.store':'Store (Item / Disjoint)',
 'action.refresh':'Refresh','action.auto':'Auto','action.online':'Online','action.move':'Move','action.shout':'Shout','action.store':'Store','action.logout':'Logout','action.cleanup':'Cleanup','action.key':'Key','action.max':'Max','action.script':'Script','action.market':'Market','action.party':'Party',
@@ -31,6 +32,7 @@ en:{
 'job.0.0':'Male Slayer','job.0.1':'Blade Master','job.0.2':'Soul Bender','job.0.3':'Berserker','job.0.4':'Asura','job.1.0':'Male Fighter','job.1.1':'Nen Master','job.1.2':'Striker','job.1.3':'Brawler','job.1.4':'Grappler','job.2.0':'Male Gunner','job.2.1':'Ranger','job.2.2':'Launcher','job.2.3':'Mechanic','job.2.4':'Spitfire','job.3.0':'Male Mage','job.3.1':'Elementalist','job.3.2':'Summoner','job.3.3':'Battle Mage','job.3.4':'Witch','job.4.0':'Male Priest','job.4.1':'Crusader','job.4.2':'Monk','job.4.3':'Exorcist','job.4.4':'Avenger','job.5.0':'Female Gunner','job.5.1':'Ranger','job.5.2':'Launcher','job.5.3':'Mechanic','job.5.4':'Spitfire','job.6.0':'Thief','job.6.1':'Rogue','job.6.2':'Necromancer','job.7.0':'Female Fighter','job.7.1':'Nen Master','job.7.2':'Striker','job.7.3':'Brawler','job.7.4':'Grappler','job.8.0':'Female Mage','job.8.1':'Elementalist','job.8.2':'Summoner','job.8.3':'Battle Mage','job.8.4':'Witch','job.9.0':'Dark Knight','job.10.0':'Creator'
 },
 zh:{
+'action.leave_guild':'退公会',
 'page.title':'TW 假人管理','language.switch':'English','header.runtime':'运行时间','header.compat':'兼容','header.ports':'端口','header.diag':'诊断','header.purge':'删除','header.logout':'退出',
 'card.robot':'Robot','card.game_port':'游戏端口','card.services':'服务','card.database':'数据库','card.key':'密钥','card.auto':'自动','card.online_target':'在线 / 目标','card.store':'摆摊（物品 / 分解）',
 'action.refresh':'刷新','action.auto':'自动','action.online':'上线','action.move':'移动','action.shout':'喊话','action.store':'摆摊','action.logout':'下线','action.cleanup':'清理','action.key':'密钥','action.max':'上限','action.script':'脚本','action.market':'拍卖','action.party':'组队',

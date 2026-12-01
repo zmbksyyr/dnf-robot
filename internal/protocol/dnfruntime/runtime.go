@@ -94,6 +94,14 @@ func (rs *RobotSvc) ReturnToCharacterSelect(uid int) bool {
 	return vo != nil && vo.ReturnToCharacterSelect()
 }
 
+func (rs *RobotSvc) LeaveGuild(uid int) error {
+	vo := rs.robot(uid)
+	if vo == nil {
+		return fmt.Errorf("guild leave requires an online character")
+	}
+	return vo.LeaveGuild()
+}
+
 func (rs *RobotSvc) AtCharacterSelect(uid int) bool {
 	vo := rs.robot(uid)
 	return vo != nil && vo.Snapshot().State == dnf.StateSelect

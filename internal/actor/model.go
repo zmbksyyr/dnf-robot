@@ -43,6 +43,7 @@ const (
 	CommandStore
 	CommandOnline
 	CommandLogout
+	CommandLeaveGuild
 )
 
 type controlKind int

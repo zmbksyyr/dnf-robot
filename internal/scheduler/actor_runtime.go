@@ -122,6 +122,29 @@ func (r *RobotRuntime) Shout(uid int, world bool) robotcap.ActionResult {
 	})
 }
 
+func (r *RobotRuntime) LeaveGuild(uid int) robotcap.ActionResult {
+	return r.run(uid, func() robotcap.ActionResult {
+		st, ok := r.manager.runtimeStatusMapFresh()[uid]
+		result := robotcap.ActionResult{UID: uid, CID: st.CID, State: robotcap.ActionStateNotOnline}
+		if !ok || st.StateName != robotcap.RuntimeStateRunning || st.DisconnectReason != 0 {
+			return result
+		}
+		leaver, ok := r.manager.doll.(interface{ LeaveGuild(int) error })
+		if !ok {
+			result.State, result.Message = robotcap.ActionStateFailed, "guild leave is unavailable"
+			return result
+		}
+		err := leaver.LeaveGuild(uid)
+		r.manager.invalidateRuntimeStatusCache()
+		if err != nil {
+			result.State, result.Message = robotcap.ActionStateFailed, err.Error()
+			return result
+		}
+		result.OK, result.State = true, robotcap.ActionStateGuildLeft
+		return result
+	})
+}
+
 func (r *RobotRuntime) Store(uid int) robotcap.ActionResult {
 	return r.run(uid, func() robotcap.ActionResult {
 		res, err := r.manager.storeWorkflow().Store(robotcap.CommandRequest{UIDs: []int{uid}})

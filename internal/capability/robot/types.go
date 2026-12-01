@@ -139,6 +139,7 @@ const (
 	ActionStateCancelled          = "cancelled"
 	ActionStateClosed             = "closed"
 	ActionStateFailed             = "failed"
+	ActionStateGuildLeft          = "guild_left"
 	ActionStateIdle               = "idle"
 	ActionStateLogoutFailed       = "logout_failed"
 	ActionStateMissing            = "missing"
