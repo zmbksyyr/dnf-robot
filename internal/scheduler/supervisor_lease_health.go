@@ -129,11 +129,21 @@ func (s *RobotSupervisor) recycleUnhealthyActors(now time.Time, rc robotconfig.R
 	var unhealthy []recycleCandidate
 	for _, actor := range s.ledger.AutoActorPointers() {
 		status := actor.Status(now, rc)
-		if status.RecycleUID {
+		if status.RecycleUID || status.HealthReason == "login_rejected" {
 			unhealthy = append(unhealthy, recycleCandidate{actor: actor, status: status})
 		}
 	}
 	for _, item := range unhealthy {
+		if item.status.HealthReason == "login_rejected" {
+			if s.ledger.PauseRejectedLease(item.status.UID, item.actor) {
+				released := item.actor.ReleaseAndWait(15 * time.Second)
+				if released == item.status.UID || item.actor.UIDValue() != item.status.UID {
+					s.ledger.RemoveLeaseIfActor(item.status.UID, item.actor)
+				}
+				robotLogf("[RobotSupervisor] login_rejected uid=%d slot=%d released=%d action=pause_without_cleanup\n", item.status.UID, item.status.SlotID, released)
+			}
+			continue
+		}
 		s.recycleActorUID(item.actor, item.status)
 	}
 }

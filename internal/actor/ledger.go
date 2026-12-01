@@ -10,13 +10,14 @@ import (
 )
 
 type Ledger struct {
-	indexMu    lockhub.RWLocker
-	actors     map[int]*Actor
-	uidActors  map[int]*Actor
-	draining   map[int]*Actor
-	blockedUID map[int]struct{}
-	quarantine map[int]struct{}
-	nextSlotID int
+	indexMu     lockhub.RWLocker
+	actors      map[int]*Actor
+	uidActors   map[int]*Actor
+	draining    map[int]*Actor
+	blockedUID  map[int]struct{}
+	rejectedUID map[int]struct{}
+	quarantine  map[int]struct{}
+	nextSlotID  int
 }
 
 type LeaseSnapshot struct {
@@ -42,11 +43,12 @@ type LedgerCounts struct {
 
 func NewLedger() Ledger {
 	return Ledger{
-		actors:     make(map[int]*Actor),
-		uidActors:  make(map[int]*Actor),
-		draining:   make(map[int]*Actor),
-		blockedUID: make(map[int]struct{}),
-		quarantine: make(map[int]struct{}),
+		actors:      make(map[int]*Actor),
+		uidActors:   make(map[int]*Actor),
+		draining:    make(map[int]*Actor),
+		blockedUID:  make(map[int]struct{}),
+		rejectedUID: make(map[int]struct{}),
+		quarantine:  make(map[int]struct{}),
 	}
 }
 
@@ -135,6 +137,18 @@ func (l *Ledger) UnblockUID(uid int) {
 	l.indexMu.Unlock()
 }
 
+// Pause rejected accounts without sending them through destructive cleanup.
+// An explicit manual attachment permits retry after the data has been repaired.
+func (l *Ledger) PauseRejectedLease(uid int, actor *Actor) bool {
+	l.indexMu.Lock()
+	defer l.indexMu.Unlock()
+	if l.uidActors[uid] != actor {
+		return false
+	}
+	l.rejectedUID[uid] = struct{}{}
+	return true
+}
+
 func (l *Ledger) IsQuarantinedUID(uid int) bool {
 	l.indexMu.RLock()
 	_, ok := l.quarantine[uid]
@@ -184,6 +198,9 @@ func (l *Ledger) TryLeaseUID(uid int, actor *Actor) bool {
 		return false
 	}
 	if _, blocked := l.blockedUID[uid]; blocked {
+		return false
+	}
+	if _, rejected := l.rejectedUID[uid]; rejected {
 		return false
 	}
 	if _, leased := l.uidActors[uid]; leased {
@@ -317,6 +334,9 @@ func (l *Ledger) ReserveEmptyAutoActor(uid int) (*Actor, bool, bool) {
 	if _, blocked := l.blockedUID[uid]; blocked {
 		return nil, false, false
 	}
+	if _, rejected := l.rejectedUID[uid]; rejected {
+		return nil, false, false
+	}
 	if existing := l.uidActors[uid]; existing != nil {
 		return existing, true, true
 	}
@@ -347,6 +367,7 @@ func (l *Ledger) ReserveManualActor(uid int, runtime RobotRuntime) (*Actor, bool
 	if _, blocked := l.blockedUID[uid]; blocked {
 		return nil, false, false
 	}
+	delete(l.rejectedUID, uid)
 	if existing := l.uidActors[uid]; existing != nil {
 		return existing, true, true
 	}
