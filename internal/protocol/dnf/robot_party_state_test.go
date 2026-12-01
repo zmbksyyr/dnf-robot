@@ -325,6 +325,26 @@ func TestPartyRecoveryRecognizesSelfOutsideCreationRange(t *testing.T) {
 	}
 }
 
+func TestPartyRecoveryRecognizesManagedPeerOutsideCreationRange(t *testing.T) {
+	conn := &captureSessionConn{}
+	vo := &RobotVo{UID: 18000044, State: StateRun, Conn: conn, Cipher: newPartyTestCipher(t), partyHumanObserved: true}
+	vo.Controller = &RobotDnfTask{robotVoMap: map[int]*RobotVo{18100000: {UID: 18100000, State: StateRun}}}
+	vo.partySelfPeer = partyIPPeer{uniqueID: 0x2222, accID: vo.UID, slot: 1, slotKnown: true}
+	vo.partyPeers[0] = partyIPPeer{uniqueID: 0x1111, accID: 19000000, slot: 0, slotKnown: true}
+	vo.partyPeers[1] = partyIPPeer{uniqueID: 0x3333, accID: 18100000, slot: 2, slotKnown: true}
+	identities := []partyRealtimeIdentity{{uniqueID: 0x2222, slot: 0}, {uniqueID: 0x3333, slot: 1}}
+
+	vo.rememberPartyRealtimeIdentitiesUnsafe(identities)
+	vo.rememberPartyRealtimeIdentitiesUnsafe(identities)
+
+	if !vo.ReturnSelectPending || !vo.partyRecovery {
+		t.Fatal("managed Robot peer outside creation range kept orphaned party alive")
+	}
+	if len(conn.written) < 3 || binary.LittleEndian.Uint16(conn.written[1:3]) != 7 {
+		t.Fatalf("party recovery did not use command 7: %x", conn.written)
+	}
+}
+
 func TestPartyRealtimeSingleRosterBecomesAuthoritativeAfterStableDelay(t *testing.T) {
 	conn := &captureSessionConn{}
 	vo := &RobotVo{UID: 17000026, State: StateRun, Conn: conn, Cipher: newPartyTestCipher(t), partyHumanObserved: true}

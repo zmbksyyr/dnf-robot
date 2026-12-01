@@ -10,7 +10,7 @@ const (
 
 func (r *RobotVo) observePartyAccountsUnsafe(peers []partyIPPeer) {
 	for _, peer := range peers {
-		if peer.accID != 0 && !isPartyRobotAccount(peer.accID) {
+		if peer.accID != 0 && !r.isPartyRobotAccount(peer.accID) {
 			r.partyHumanObserved = true
 			return
 		}
@@ -22,7 +22,7 @@ func (r *RobotVo) partyRosterIsPureRobotUnsafe(self partyIPPeer, peers []partyIP
 		return false
 	}
 	for _, peer := range peers {
-		if peer.accID == 0 || !isPartyRobotAccount(peer.accID) {
+		if peer.accID == 0 || !r.isPartyRobotAccount(peer.accID) {
 			return false
 		}
 	}
@@ -76,7 +76,7 @@ func (r *RobotVo) maybeRecoverStalePartyUnsafe(now time.Time) {
 		if peer.accID == 0 {
 			return
 		}
-		if isPartyRobotAccount(peer.accID) {
+		if r.isPartyRobotAccount(peer.accID) {
 			continue
 		}
 		foundHuman = true

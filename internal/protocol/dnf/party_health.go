@@ -16,7 +16,7 @@ const (
 )
 
 func (r *RobotVo) setPartyRobotRouteReadyUnsafe(peer partyIPPeer, route byte, ready bool, reason string, now time.Time) {
-	if !peer.slotKnown || peer.slot >= 4 || route < 1 || route > 2 || !isPartyRobotAccount(peer.accID) {
+	if !peer.slotKnown || peer.slot >= 4 || route < 1 || route > 2 || !r.isPartyRobotAccount(peer.accID) {
 		return
 	}
 	wasRouteReady := r.partyRobotRouteReady[peer.slot][route]
@@ -87,7 +87,7 @@ func (r *RobotVo) markPartyRouteFailureUnsafe(peer partyIPPeer, route byte, now 
 	}
 	failedOver := false
 	activeRoute := byte(0)
-	if isPartyRobotAccount(peer.accID) {
+	if r.isPartyRobotAccount(peer.accID) {
 		wasRouteReady := r.partyRobotRouteReady[peer.slot][route]
 		r.setPartyRobotRouteReadyUnsafe(peer, route, false, reason, now)
 		if wasRouteReady && r.partyRobotPeerReady[peer.slot] {

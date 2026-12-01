@@ -103,3 +103,11 @@ func isPartyRobotAccount(accountID uint32) bool {
 	cfg := partyRuntimeConfigValue.Load()
 	return accountID >= cfg.accountStart && accountID <= cfg.accountEnd
 }
+
+func (r *RobotVo) isPartyRobotAccount(accountID uint32) bool {
+	// Existing sessions retain their identity when the creation range changes.
+	if accountID != 0 && (accountID == r.UID || r.Controller != nil && r.Controller.Find(int(accountID)) != nil) {
+		return true
+	}
+	return isPartyRobotAccount(accountID)
+}

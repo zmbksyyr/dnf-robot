@@ -459,6 +459,21 @@ func TestRobotPartyTQOSReadyRequiresState2OrReplyACK(t *testing.T) {
 	}
 }
 
+func TestManagedPeerTQOSReadyOutsideCreationRange(t *testing.T) {
+	for _, route := range []byte{1, 2} {
+		for _, accountID := range []uint32{18100000, 19000000} {
+			vo := &RobotVo{UID: 18000044}
+			vo.Controller = &RobotDnfTask{robotVoMap: map[int]*RobotVo{18100000: {UID: 18100000}}}
+			vo.partySelfPeer = partyIPPeer{accID: vo.UID, slot: 1, slotKnown: true}
+			peer := partyIPPeer{uniqueID: 1, accID: accountID, slot: 0, slotKnown: true}
+			replies := vo.buildPartyTQOSRepliesUnsafe(buildPartyTQOSPacket(1, peer.slot, 0, 2, route, partyTQOSCodec{key: 0x7e}), route, peer)
+			if len(replies) == 0 || vo.partyRobotPeerReady[peer.slot] != (accountID == 18100000) {
+				t.Fatalf("route=%d account=%d replies=%x ready=%t", route, accountID, replies, vo.partyRobotPeerReady[peer.slot])
+			}
+		}
+	}
+}
+
 func TestReceivedState2DoesNotDropOurUnackedState2(t *testing.T) {
 	codec := partyTQOSCodec{key: 0x7e}
 	vo := &RobotVo{UID: 17000001}

@@ -139,7 +139,7 @@ func (r *RobotVo) buildPartyTQOSRepliesUnsafe(payload []byte, route byte, peer p
 			generatedACK := r.acknowledgePartyReliableUnsafe(frame, route, peer, now)
 			if r.partyTQOSReplyAcknowledgedUnsafe(frame, route, peer) {
 				r.markPartyRobotPeerReadyUnsafe(peer, route, "ack", now)
-			} else if generatedACK && isPartyRobotAccount(peer.accID) {
+			} else if generatedACK && r.isPartyRobotAccount(peer.accID) {
 				r.markPartyRobotPeerReadyUnsafe(peer, route, "data-ack", now)
 			}
 			continue
@@ -186,7 +186,7 @@ func (r *RobotVo) buildPartyTQOSRepliesUnsafe(payload []byte, route byte, peer p
 			r.partyTQOSCodecs[peer.slot][route] = request.codec
 			r.partyTQOSCodecKnown[peer.slot][route] = true
 		}
-		if request.state != 3 && isPartyRobotAccount(peer.accID) && r.partyRobotPeerReady[peer.slot] {
+		if request.state != 3 && r.isPartyRobotAccount(peer.accID) && r.partyRobotPeerReady[peer.slot] {
 			continue
 		}
 		nextState, hasNextState := nextPartyTQOSState(request.state)
@@ -235,7 +235,7 @@ func (r *RobotVo) markPartyRobotPeerReadyUnsafe(peer partyIPPeer, route byte, re
 func (r *RobotVo) probePartyRobotPeerHealthUnsafe(conn *net.UDPConn, now time.Time) {
 	for slot := byte(0); slot < 4; slot++ {
 		peer := r.partyPeerForSlotUnsafe(slot)
-		if !isPartyRobotAccount(peer.accID) {
+		if !r.isPartyRobotAccount(peer.accID) {
 			continue
 		}
 		for route := byte(1); route <= 2; route++ {
@@ -334,11 +334,11 @@ func (r *RobotVo) beginPartyTQOSEpochUnsafe(peerSlot, route byte, request partyT
 }
 
 func (r *RobotVo) tracePartyUDPUnsafe(reason string, remote *net.UDPAddr, senderSlot *byte, peer uint32, size int) {
-	if !isPartyRobotAccount(peer) && reason != "DROP_PEER" {
+	if !r.isPartyRobotAccount(peer) && reason != "DROP_PEER" {
 		return
 	}
 	if reason == "DROP_PEER" {
-		if !isPartyRobotAccount(r.partySelfPeer.accID) || remote == nil || remote.IP == nil {
+		if !r.isPartyRobotAccount(r.partySelfPeer.accID) || remote == nil || remote.IP == nil {
 			return
 		}
 		localIP := r.partySelfPeer.outerIP
@@ -393,12 +393,12 @@ func (r *RobotVo) partyRouteForPeerUnsafe(peerSlot byte) byte {
 	if peerSlot < byte(len(r.partyPeerRoute)) && !r.partyPeerRouteAt[peerSlot].IsZero() {
 		route := r.partyPeerRoute[peerSlot]
 		if (route == 1 || route == 2) &&
-			(!isPartyRobotAccount(peer.accID) || r.partyRobotRouteReady[peerSlot][route]) &&
+			(!r.isPartyRobotAccount(peer.accID) || r.partyRobotRouteReady[peerSlot][route]) &&
 			r.partyRouteEligibleUnsafe(peer, route, now) {
 			return route
 		}
 	}
-	if isPartyRobotAccount(peer.accID) && peerSlot < 4 {
+	if r.isPartyRobotAccount(peer.accID) && peerSlot < 4 {
 		for route := byte(1); route <= 2; route++ {
 			if r.partyRobotRouteReady[peerSlot][route] && r.partyRouteEligibleUnsafe(peer, route, now) {
 				return route
@@ -433,11 +433,11 @@ func (r *RobotVo) partyRouteAvailableUnsafe(peer partyIPPeer, route byte) bool {
 }
 
 func (r *RobotVo) startPartyRobotPeerNegotiationUnsafe() {
-	if !r.partySelfPeer.slotKnown || !isPartyRobotAccount(r.partySelfPeer.accID) || (r.partyUDPConn == nil && r.partyRelayConn == nil) {
+	if !r.partySelfPeer.slotKnown || !r.isPartyRobotAccount(r.partySelfPeer.accID) || (r.partyUDPConn == nil && r.partyRelayConn == nil) {
 		return
 	}
 	for _, peer := range r.partyPeers {
-		if !peer.slotKnown || peer.slot >= 4 || r.partyRobotPeerReady[peer.slot] || !isPartyRobotAccount(peer.accID) {
+		if !peer.slotKnown || peer.slot >= 4 || r.partyRobotPeerReady[peer.slot] || !r.isPartyRobotAccount(peer.accID) {
 			continue
 		}
 		if r.partySelfPeer.accID == peer.accID {
