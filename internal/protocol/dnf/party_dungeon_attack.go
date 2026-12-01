@@ -34,7 +34,7 @@ var partyBasicAttackIntervals = map[int][]time.Duration{
 
 func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bool {
 	intervals, supported := partyBasicAttackIntervals[r.partySkillJob]
-	if !shared.PartySkillEnabled() || !r.partySkillLoaded || !supported || now.Before(r.partyBasicAttackNextAt) {
+	if !shared.PartySkillEnabled() || !r.partySkillLoaded || (!supported && r.partySkillJob != 10) || now.Before(r.partyBasicAttackNextAt) {
 		return false
 	}
 	peer := r.partyPeerForSlotUnsafe(0)
@@ -74,6 +74,9 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 		r.partyBasicAttackStep = 0
 		r.partyBasicAttackTarget = [4]byte{}
 		return false
+	}
+	if r.partySkillJob == 10 {
+		return r.sendPartyCreatorBasicAttackUnsafe(conn, peer, now, position, target, targetID)
 	}
 	// Face the selected enemy without changing position, then start the swing
 	// in the same ordered reliable frame. This also handles a monster crossing
