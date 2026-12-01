@@ -20,6 +20,7 @@ type partyGunnerWeapon struct {
 
 var partyGunnerWeapons = map[[2]int]partyGunnerWeapon{
 	{2, 0}: {object: 22001, speed: 800, upX: 47, downX: 47, upZ: 119, downZ: 90, downPitch: -19, lifetime: 500 * time.Millisecond},
+	{2, 1}: {object: 22004, speed: 700, upX: 47, downX: 47, upZ: 119, downZ: 90, downPitch: -19, lifetime: 400 * time.Millisecond},
 	{2, 4}: {object: 22013, speed: 750, upX: 47, downX: 47, upZ: 119, downZ: 90, downPitch: -17, lifetime: 450 * time.Millisecond},
 	{5, 0}: {object: 22001, speed: 800, upX: 47, downX: 43, upZ: 104, downZ: 79, downPitch: -23, lifetime: 500 * time.Millisecond},
 }
