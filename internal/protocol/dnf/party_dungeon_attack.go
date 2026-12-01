@@ -17,11 +17,23 @@ const (
 	partySwordComboInterval = 600 * time.Millisecond
 )
 
-// Original captures establish three swordman/female-mage swings and four
-// female-fighter/priest/male-fighter/male-mage swings. A male gunner with a captured weapon profile prepares,
-// shoots, then emits its separately owned bullet.
+// Intervals between the stages captured from the original client. They leave
+// a margin over those samples; they are not an animation-speed formula.
+var partyBasicAttackIntervals = map[int][]time.Duration{
+	0: {partySwordComboInterval, partySwordComboInterval}, // 545/540 ms
+	1: {350 * time.Millisecond, 250 * time.Millisecond, 450 * time.Millisecond},
+	2: {200 * time.Millisecond},                         // Bowgun preparation, then its separately owned bullet.
+	3: {450 * time.Millisecond, 700 * time.Millisecond}, // 376/625 ms
+	4: {350 * time.Millisecond, 350 * time.Millisecond, 550 * time.Millisecond},
+	6: {550 * time.Millisecond, 350 * time.Millisecond, 450 * time.Millisecond}, // 500/314/310 and 500/312/374 ms
+	7: {partyBasicComboInterval, partyBasicComboInterval, partyBasicComboInterval},
+	8: {partyBasicComboInterval, partyBasicComboInterval, partyBasicComboInterval},
+	9: {400 * time.Millisecond, 350 * time.Millisecond}, // 314/313, 373/311 and 313/314 ms
+}
+
 func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bool {
-	if !shared.PartySkillEnabled() || !r.partySkillLoaded || (r.partySkillJob != 0 && r.partySkillJob != 1 && r.partySkillJob != 2 && r.partySkillJob != 3 && r.partySkillJob != 4 && r.partySkillJob != 7 && r.partySkillJob != 8) || now.Before(r.partyBasicAttackNextAt) {
+	intervals, supported := partyBasicAttackIntervals[r.partySkillJob]
+	if !shared.PartySkillEnabled() || !r.partySkillLoaded || !supported || now.Before(r.partyBasicAttackNextAt) {
 		return false
 	}
 	peer := r.partyPeerForSlotUnsafe(0)
@@ -47,6 +59,9 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 	}
 	inRange := partyCloseAttackInRange(position, target)
 	gunner := r.partyGunnerBowgunUnsafe()
+	if r.partySkillJob == 2 && !gunner {
+		intervals = nil
+	}
 	if gunner {
 		inRange = position.known&3 == 3 && target.known&3 == 3 &&
 			math.Abs(float64(target.x-position.x)) <= 300 && math.Abs(float64(target.y-position.y)) <= 25
@@ -89,48 +104,10 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 	r.partyBasicAttackNextAt = now.Add(partyBasicAttackInterval)
 	r.partyBasicAttackStep = 0
 	r.partyBasicAttackTarget = [4]byte{}
-	lastStep := byte(0)
-	if gunner {
-		lastStep = 1
-	}
-	if r.partySkillJob == 0 || r.partySkillJob == 3 {
-		lastStep = 2
-	}
-	if r.partySkillJob == 1 || r.partySkillJob == 4 || r.partySkillJob == 7 || r.partySkillJob == 8 {
-		lastStep = 3
-	}
-	if step < lastStep {
+	if int(step) < len(intervals) {
 		r.partyBasicAttackStep = step + 1
 		r.partyBasicAttackTarget = targetID
-		r.partyBasicAttackNextAt = now.Add(partyBasicComboInterval)
-		if r.partySkillJob == 0 {
-			// Original swordman state8/[0,1,2] advances after 545/540 ms.
-			r.partyBasicAttackNextAt = now.Add(partySwordComboInterval)
-		}
-		if r.partySkillJob == 1 {
-			// Two original female-fighter state8/[0,1,2,3] sequences used
-			// 312/186/313 ms and 187/125/374 ms. Allow a small margin.
-			delays := [...]time.Duration{350 * time.Millisecond, 250 * time.Millisecond, 450 * time.Millisecond}
-			r.partyBasicAttackNextAt = now.Add(delays[step])
-		}
-		if r.partySkillJob == 4 {
-			// Two original priest state8/[0,1,2,3] sequences used
-			// 312/314/498 ms and 313/312/500 ms. Allow a small margin.
-			delays := [...]time.Duration{350 * time.Millisecond, 350 * time.Millisecond, 550 * time.Millisecond}
-			r.partyBasicAttackNextAt = now.Add(delays[step])
-		}
-		if gunner {
-			r.partyBasicAttackNextAt = now.Add(200 * time.Millisecond)
-		}
-		if r.partySkillJob == 3 {
-			// The original client sample advances after about 376/625 ms.
-			// Leave a margin without claiming an animation-speed formula.
-			delay := 450 * time.Millisecond
-			if step == 1 {
-				delay = 700 * time.Millisecond
-			}
-			r.partyBasicAttackNextAt = now.Add(delay)
-		}
+		r.partyBasicAttackNextAt = now.Add(intervals[step])
 	}
 	r.partySkillRecoverAt = now.Add(partySkillRecoverDelay)
 	r.partyDungeonFollow = nil

@@ -150,7 +150,7 @@ func TestNormalAttackFacesOwnTargetAndWaitsForAcknowledgementBeforeRecovery(t *t
 	for _, tc := range []struct {
 		name string
 		job  int
-	}{{"swordman", 0}, {"female-fighter", 1}, {"gunner", 2}, {"priest", 4}, {"male-fighter", 7}, {"male-mage", 8}} {
+	}{{"swordman", 0}, {"female-fighter", 1}, {"gunner", 2}, {"priest", 4}, {"thief", 6}, {"male-fighter", 7}, {"male-mage", 8}, {"dark-knight", 9}} {
 		t.Run(tc.name, func(t *testing.T) {
 			testNormalAttackFacesOwnTargetAndWaitsForAcknowledgementBeforeRecovery(t, tc.job)
 		})
@@ -213,6 +213,12 @@ func testNormalAttackFacesOwnTargetAndWaitsForAcknowledgementBeforeRecovery(t *t
 	}
 	if job == 1 || job == 4 || job == 7 || job == 8 {
 		interval = partyBasicComboInterval
+	}
+	if job == 6 {
+		interval = 550 * time.Millisecond
+	}
+	if job == 9 {
+		interval = 400 * time.Millisecond
 	}
 	if r.partyBasicAttackNextAt != now.Add(interval) || r.partySkillRecoverAt != now.Add(partySkillRecoverDelay) || len(r.partySkillReadyAt) != 0 || len(r.partyDungeonFollow) != 0 {
 		t.Fatal("normal attack did not set its recovery/cadence or altered skill cooldowns")
@@ -481,7 +487,7 @@ func TestMaleMageComboCannotCarryAcrossTargetLossOrInterruption(t *testing.T) {
 }
 
 func TestDisabledPartyCombatDoesNotSendBasicOrActiveAttack(t *testing.T) {
-	for _, job := range []int{0, 1, 3, 4, 7, 8} {
+	for _, job := range []int{0, 1, 3, 4, 6, 7, 8, 9} {
 		for _, active := range []bool{false, true} {
 			t.Run(fmt.Sprintf("job%d/active%t", job, active), func(t *testing.T) {
 				now := time.Now()
@@ -503,26 +509,28 @@ func TestDisabledPartyCombatDoesNotSendBasicOrActiveAttack(t *testing.T) {
 	}
 }
 
-func TestFourStageMeleeCombosFromOriginalClient(t *testing.T) {
+func TestMeleeCombosFromOriginalClient(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		job    int
-		delays [3]time.Duration
+		delays []time.Duration
 	}{
-		{"female-fighter", 1, [3]time.Duration{350 * time.Millisecond, 250 * time.Millisecond, 450 * time.Millisecond}},
-		{"priest", 4, [3]time.Duration{350 * time.Millisecond, 350 * time.Millisecond, 550 * time.Millisecond}},
-		{"male-fighter", 7, [3]time.Duration{350 * time.Millisecond, 350 * time.Millisecond, 350 * time.Millisecond}},
+		{"female-fighter", 1, []time.Duration{350 * time.Millisecond, 250 * time.Millisecond, 450 * time.Millisecond}},
+		{"priest", 4, []time.Duration{350 * time.Millisecond, 350 * time.Millisecond, 550 * time.Millisecond}},
+		{"thief", 6, []time.Duration{550 * time.Millisecond, 350 * time.Millisecond, 450 * time.Millisecond}},
+		{"male-fighter", 7, []time.Duration{350 * time.Millisecond, 350 * time.Millisecond, 350 * time.Millisecond}},
+		{"dark-knight", 9, []time.Duration{400 * time.Millisecond, 350 * time.Millisecond}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			now := time.Now()
 			r, _, enemy := basicAttackTestRobot(t, now)
 			r.partySkillJob = tc.job
 			sender, receiver := comboTestTransport(t, r)
-			for step := byte(0); step < 4; step++ {
+			for step := byte(0); int(step) <= len(tc.delays); step++ {
 				r.flushPartyDungeonSkillUnsafe(sender, now)
 				readComboState(t, receiver, 8, step, 2)
 				r.buildPartyTQOSRepliesUnsafe(buildPartyTQOSAck(0, uint32(step)), 1, r.partyPeers[0])
-				if step < 3 {
+				if int(step) < len(tc.delays) {
 					if r.partyBasicAttackTarget != enemy || r.partyBasicAttackStep != step+1 || r.partyBasicAttackNextAt != now.Add(tc.delays[step]) {
 						t.Fatal("melee combo lost its captured cadence, target or stage")
 					}
@@ -530,7 +538,7 @@ func TestFourStageMeleeCombosFromOriginalClient(t *testing.T) {
 				}
 			}
 			if r.partyBasicAttackStep != 0 || r.partyBasicAttackTarget != [4]byte{} {
-				t.Fatal("melee combo continued beyond its four captured attack motions")
+				t.Fatal("melee combo continued beyond its captured attack motions")
 			}
 			r.flushPartyDungeonSkillUnsafe(sender, now.Add(partySkillRecoverDelay))
 			readComboState(t, receiver, 0, 0, 1)
