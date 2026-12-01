@@ -5,19 +5,42 @@ import (
 	"fmt"
 )
 
-// A missing reply is not a rejection. Only a uniquely identified completed
-// sale with a receipt recorded at the actual buyer attachment insert can finish
-// a held payment. The receipt survives the buyer claiming/deleting that mail. Other
-// holds, including pre-v2 holds, retain their funds for a definite result.
+// Settle only durable point results: a purchase-specific rejection, or a
+// completed sale with an actual buyer attachment receipt. Missing replies and
+// legacy unknown holds retain their funds until a definite result exists.
 func (r SQLRepository) recoverCeraPayments(ctx context.Context) (int, error) {
 	var pending int
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM taiwan_billing.robot_auction_payment p
 		JOIN taiwan_billing.robot_auction_request q USING(purchase_tran)
-		WHERE p.state='held' AND q.buyer_postal_id>q.mail_floor
+		LEFT JOIN taiwan_billing.robot_auction_rejection r USING(purchase_tran)
+		WHERE p.state='held' AND (q.buyer_postal_id>q.mail_floor OR r.purchase_tran IS NOT NULL)
 		 AND p.created_at < NOW()-INTERVAL 5 SECOND`).Scan(&pending); err != nil || pending == 0 {
 		return 0, err
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT TABLE_NAME FROM information_schema.TABLES
+	matched := make(map[uint64]bool)
+	rows, err := r.db.QueryContext(ctx, `SELECT p.purchase_tran FROM taiwan_billing.robot_auction_payment p
+		JOIN taiwan_billing.robot_auction_request q USING(purchase_tran)
+		JOIN taiwan_billing.robot_auction_rejection r USING(purchase_tran)
+		WHERE p.state='held' AND p.created_at < NOW()-INTERVAL 5 SECOND
+		 AND q.buyer_postal_id=0 AND r.auction_id=q.auction_id
+		 AND r.buyer_id=q.buyer_id AND r.amount=p.amount`)
+	if err != nil {
+		return 0, err
+	}
+	for rows.Next() {
+		var purchase uint64
+		if err := rows.Scan(&purchase); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		matched[purchase] = false
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return 0, err
+	}
+	rows, err = r.db.QueryContext(ctx, `SELECT TABLE_NAME FROM information_schema.TABLES
 		WHERE TABLE_SCHEMA='taiwan_cain_auction_cera' AND TABLE_NAME REGEXP '^auction_history_[0-9]{6}$'`)
 	if err != nil {
 		return 0, err
@@ -36,7 +59,6 @@ func (r SQLRepository) recoverCeraPayments(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	matched := make(map[uint64]bool)
 	for _, table := range tables {
 		query := `SELECT DISTINCT p.purchase_tran FROM taiwan_billing.robot_auction_payment p
 			JOIN taiwan_billing.robot_auction_request q USING(purchase_tran)
@@ -47,9 +69,14 @@ func (r SQLRepository) recoverCeraPayments(ctx context.Context) (int, error) {
 			 AND h.occ_time>=p.created_at
 			WHERE p.state='held' AND p.created_at < NOW()-INTERVAL 5 SECOND
 			 AND q.buyer_postal_id>q.mail_floor
-			 AND (SELECT COUNT(*) FROM taiwan_billing.robot_auction_request other
+			 AND NOT EXISTS (SELECT 1 FROM taiwan_billing.robot_auction_request other
+			 JOIN taiwan_billing.robot_auction_payment old USING(purchase_tran)
+			 LEFT JOIN taiwan_billing.robot_auction_rejection rejected USING(purchase_tran)
 			 WHERE other.auction_id=q.auction_id AND other.buyer_id=q.buyer_id
-			 AND other.listing_time=q.listing_time)=1`
+			 AND other.listing_time=q.listing_time AND other.purchase_tran<>q.purchase_tran
+			 AND (old.state<>'canceled' OR old.updated_at>p.created_at
+			 OR rejected.purchase_tran IS NULL OR rejected.auction_id<>other.auction_id
+			 OR rejected.buyer_id<>other.buyer_id OR rejected.amount<>old.amount))`
 		rows, err := r.db.QueryContext(ctx, query)
 		if err != nil {
 			return 0, err
@@ -69,12 +96,12 @@ func (r SQLRepository) recoverCeraPayments(ctx context.Context) (int, error) {
 		}
 	}
 	completed := 0
-	for purchase := range matched {
+	for purchase, confirm := range matched {
 		conn, err := r.db.Conn(ctx)
 		if err != nil {
 			return completed, err
 		}
-		_, err = conn.ExecContext(ctx, `CALL taiwan_billing.robot_auction_finish_v1(?,TRUE,@robot_auction_error)`, purchase)
+		_, err = conn.ExecContext(ctx, `CALL taiwan_billing.robot_auction_finish_v1(?,?,@robot_auction_error)`, purchase, confirm)
 		var code int
 		if err == nil {
 			err = conn.QueryRowContext(ctx, `SELECT @robot_auction_error`).Scan(&code)

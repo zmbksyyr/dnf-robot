@@ -52,7 +52,7 @@ func (a *App) paymentLoop(ctx context.Context) {
 			} else {
 				lastError = ""
 				if count > 0 {
-					a.appendLog(LogEvent{Type: "cera_payment", Status: marketLogStatusSuccess, Message: fmt.Sprintf("recovered %d delivered gold-auction payments", count)})
+					a.appendLog(LogEvent{Type: "cera_payment", Status: marketLogStatusSuccess, Message: fmt.Sprintf("recovered %d gold-auction payments", count)})
 				}
 			}
 		}
@@ -79,10 +79,14 @@ var paymentCallSites = []paymentCallSite{
 	{0x08215b48, 0x080cbc4e, 4}, // market search also releases the client's waiting command
 	{0x0821632a, 0x080cbc4e, 4}, // search without an item key
 	{0x084d6cd2, 0x084d6cda, 5}, // associate a delayed reply with its original auction
+	{0x084e7e68, 0x082f7c2c, 6}, // carry the purchase ID to point
+	{0x0847ca76, 0x08570fde, 9}, // preserve the ID in the game's rebuilt result signal
 }
 
 var paymentPointCallSites = []paymentCallSite{
 	{0x08071bfb, 0x08071230, 3}, // actual buyer attachment, after successful insert
+	{0x080784a5, 0x0807293e, 7}, // echo purchase ID and queue actual rejections
+	{0x080725a1, 0x080a1fba, 8}, // persist queued rejection on the original DB thread
 }
 
 func paymentCall(address, target int64) []byte {
@@ -270,7 +274,7 @@ func (r SQLRepository) ensurePaymentRoutines() error {
 		return fmt.Errorf("gold-auction billing requires InnoDB cash and purchase tables")
 	}
 	statements := strings.Split(auctionPaymentSQL, "-- split")
-	for _, statement := range statements[:2] {
+	for _, statement := range statements[:3] {
 		if _, err := r.db.Exec(statement); err != nil {
 			return err
 		}
@@ -280,7 +284,7 @@ func (r SQLRepository) ensurePaymentRoutines() error {
 			return err
 		}
 		if count == 0 {
-			if _, err := r.db.Exec(statements[i+2]); err != nil {
+			if _, err := r.db.Exec(statements[i+3]); err != nil {
 				return fmt.Errorf("install %s: %w", name, err)
 			}
 		}

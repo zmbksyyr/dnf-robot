@@ -77,15 +77,32 @@ ENTRY unsigned pending_hook(void *user) {
         int settled=0;
         FN(0x0810544c, void, void *, void *)(&guard,(char *)cash+0x42094);
         boolean ok=FN(0x083f41c0, boolean, void *, const char *, ...)(db,
-            "SELECT COUNT(*) FROM taiwan_billing.robot_auction_payment p "
+            "SELECT CASE WHEN p.state='confirmed' AND q.buyer_postal_id>q.mail_floor THEN 1 "
+            "WHEN p.state='canceled' AND q.buyer_postal_id=0 AND r.purchase_tran IS NOT NULL "
+            "THEN 256+r.reason ELSE 0 END FROM taiwan_billing.robot_auction_payment p "
             "JOIN taiwan_billing.robot_auction_request q USING(purchase_tran) "
-            "WHERE p.purchase_tran=%llu AND p.fee_tran=%llu AND p.state='confirmed' "
+            "LEFT JOIN taiwan_billing.robot_auction_rejection r ON r.purchase_tran=p.purchase_tran "
+            "AND r.auction_id=q.auction_id AND r.buyer_id=q.buyer_id AND r.amount=p.amount "
+            "WHERE p.purchase_tran=%llu AND p.fee_tran=%llu "
             "AND q.auction_id=%llu AND q.buyer_id=%u AND p.amount=%u "
-            "AND q.buyer_postal_id>q.mail_floor",info->purchase.id,info->commission.id,info->auction,buyer,info->price);
+            ,info->purchase.id,info->commission.id,info->auction,buyer,info->price);
         if (ok) ok=FN(0x083f4326, boolean, void *, boolean)(db,1);
         if (ok) ok=FN(0x083f44bc, boolean, void *)(db);
         if (ok) ok=FN(0x0811692c, boolean, void *, int, int *)(db,0,&settled);
         FN(0x08105468, void, void *)(&guard);
+        if (ok && settled>=256 && settled<=511) {
+            /* Replay the durable rejection through the original handler. Its
+             * cancellation is idempotent and it sends the original failure
+             * layout/reason, clears buying, deletes PrePay, and refreshes cash. */
+            char reply[66]={0};
+            *(unsigned *)reply=1;
+            *(unsigned *)(reply+4)=buyer;
+            *(unsigned *)(reply+8)=info->price;
+            reply[13]=(unsigned char)(settled-256);
+            *(u64 *)(reply+14)=info->auction;
+            *(u64 *)(reply+58)=info->purchase.id;
+            FN(0x084d6cda, int, void *, void *, char *, int)(0,user,reply,sizeof(reply));
+        }
         if (ok && settled==1) {
             FN(0x08692a08, void, void *, boolean)(user,0);
             FN(0x084ed10e, void, void *, unsigned)(manager,buyer);
@@ -107,16 +124,82 @@ ENTRY unsigned pending_hook(void *user) {
     return buyer;
 }
 
-/* A delayed old reply must not clear or settle the next purchase. The real
- * point reply carries the auction at packed offset 14 and price at offset 8. */
+/* Echoed purchase IDs distinguish even repeated buys of the same listing. */
 ENTRY int result_hook(void *self, void *user, char *data, int length) {
     if (length>=22 && *(unsigned *)data==1) {
         unsigned buyer=FN(0x080cbc4e, unsigned, void *)(user);
         void *manager=FN(0x08231f20, void *, void)();
         PrePay *info=FN(0x082151b8, PrePay *, void *, unsigned)(manager,buyer);
-        if (!info || info->auction!=*(u64 *)(data+14) || info->price!=*(unsigned *)(data+8)) return 0;
+        if (!info || length!=66 || info->purchase.id!=*(u64 *)(data+58) ||
+            info->auction!=*(u64 *)(data+14) || info->price!=*(unsigned *)(data+8)) return 0;
     }
     return FN(0x084d6cda, int, void *, void *, char *, int)(self,user,data,length);
+}
+
+/* Extend only the GP purchase at Inter_OwnerisVIP+0x1d8. The original 51-byte
+ * request stays intact; SendPacket copies this 59-byte stack buffer. */
+ENTRY int request_hook(void *proxy, char *packet) {
+    unsigned buyer=*(unsigned *)(packet+0x16);
+    void *manager=FN(0x08231f20, void *, void)();
+    PrePay *info=FN(0x082151b8, PrePay *, void *, unsigned)(manager,buyer);
+    if (!info) return 0;
+    char request[59];
+    for (unsigned i=0;i<51;i++) request[i]=packet[i];
+    *(unsigned *)(request+2)=sizeof(request);
+    *(u64 *)(request+51)=info->purchase.id;
+    return FN(0x082f7c2c, int, void *, char *)(proxy,request);
+}
+
+/* dispatchPointPacket rebuilds a fixed 58-byte internal signal. Append the
+ * echoed ID after that rebuild, before the original queue takes ownership.
+ * At this one call site the incoming packet is at guard+0x60. */
+ENTRY int result_queue_hook(void *queue, int index, char *guard) {
+    char *packet=*(char **)(guard+0x60);
+    if (*(unsigned *)(packet+2)==84)
+        FN(0x080de652, void, void *, void *, int)(guard,packet+76,8);
+    return FN(0x08570fde, int, void *, int, void *)(queue,index,guard);
+}
+
+#define REJECTION_QUEUE_OWNER (-0x524f42)
+
+/* onAUCTION_BIDDING_GP serializer at 080784a5. Its local reply is EBP-0xb2;
+ * the original request pointer is EBP-0x2c, hence packet+0x86. Both layouts
+ * and this call site are guarded by the point ELF hash and original bytes.
+ * Queue receipts through point's own DB thread, never its network connection. */
+ENTRY void *point_result_hook(void *cell, char *packet) {
+    char *request=*(char **)(packet+0x86);
+    if (*(unsigned *)(request+2)!=59)
+        return FN(0x0807293e, void *, void *, char *)(cell,packet);
+    u64 purchase=*(u64 *)(request+51);
+    char reply[84];
+    for (unsigned i=0;i<76;i++) reply[i]=packet[i];
+    *(unsigned *)(reply+2)=sizeof(reply);
+    *(u64 *)(reply+76)=purchase;
+    if (purchase && !packet[30] && *(u64 *)(packet+32)==*(u64 *)(request+43) &&
+        *(unsigned *)(packet+26)==*(unsigned *)(request+39)) {
+        char *auction=FN(0x080568a4, char *, void)();
+        FN(0x08055328, void, void *, u64, int, unsigned, int, unsigned)(auction+0x54,
+            purchase,REJECTION_QUEUE_OWNER,*(unsigned *)(request+22),
+            (unsigned char)packet[31],*(unsigned *)(request+39));
+    }
+    return FN(0x0807293e, void *, void *, char *)(cell,reply);
+}
+
+/* Only our marked buyer-history transactions become rejection receipts.
+ * Ordinary history retains the original query and arguments. */
+ENTRY boolean rejection_query_hook(void *db, const char *format, int month,
+    u64 identity, int when, int owner, unsigned buyer, int event, unsigned price, unsigned reserved) {
+    if (owner!=REJECTION_QUEUE_OWNER)
+        return FN(0x080a1fba, boolean, void *, const char *, ...)(db,format,
+            month,identity,when,owner,buyer,event,price,reserved);
+    return FN(0x080a1fba, boolean, void *, const char *, ...)(db,
+        "INSERT IGNORE INTO taiwan_billing.robot_auction_rejection "
+        "(purchase_tran,auction_id,buyer_id,amount,reason,created_at) "
+        "SELECT p.purchase_tran,q.auction_id,q.buyer_id,p.amount,%d,NOW() "
+        "FROM taiwan_billing.robot_auction_payment p "
+        "JOIN taiwan_billing.robot_auction_request q USING(purchase_tran) "
+        "WHERE p.purchase_tran=%llu AND q.buyer_id=%u AND p.amount=%u "
+        "AND p.state<>'confirmed' AND q.buyer_postal_id=0",event,identity,buyer,price);
 }
 
 /* Point ELF 0339aa6c...: only the buyer insert in SEND_PACKAGE_BY_EXPIRE.

@@ -21,6 +21,15 @@ CREATE TABLE IF NOT EXISTS taiwan_billing.robot_auction_request (
   KEY listing (auction_id,buyer_id,listing_time)
 ) ENGINE=InnoDB;
 -- split
+CREATE TABLE IF NOT EXISTS taiwan_billing.robot_auction_rejection (
+  purchase_tran BIGINT UNSIGNED PRIMARY KEY,
+  auction_id BIGINT UNSIGNED NOT NULL,
+  buyer_id INTEGER UNSIGNED NOT NULL,
+  amount BIGINT UNSIGNED NOT NULL,
+  reason TINYINT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL
+) ENGINE=InnoDB;
+-- split
 CREATE PROCEDURE taiwan_billing.robot_auction_hold_v3(
   IN p_purchase BIGINT UNSIGNED, IN p_fee BIGINT UNSIGNED,
   IN p_auction BIGINT UNSIGNED, IN p_buyer INTEGER UNSIGNED, OUT p_error INTEGER
