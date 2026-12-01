@@ -3,6 +3,7 @@ package marketapp
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/binary"
@@ -84,9 +85,22 @@ var paymentCallSites = []paymentCallSite{
 }
 
 var paymentPointCallSites = []paymentCallSite{
-	{0x08071bfb, 0x08071230, 3}, // actual buyer attachment, after successful insert
-	{0x080784a5, 0x0807293e, 7}, // echo purchase ID and queue actual rejections
-	{0x080725a1, 0x080a1fba, 8}, // persist queued rejection on the original DB thread
+	{0x08071bfb, 0x08071230, 3},  // actual buyer attachment, after successful insert
+	{0x08071cb1, 0x08071230, 3},  // seller attachment belongs to the same transaction
+	{0x080784a5, 0x0807293e, 7},  // echo purchase ID and queue actual rejections
+	{0x080725a1, 0x080a1fba, 8},  // persist queued rejection on the original DB thread
+	{0x080531a1, 0x080a5970, 10}, // retain delete message until the sale job is complete
+	{0x08053cb2, 0x080a5970, 10}, // retain successful-bid delivery message
+	{0x080541e4, 0x080a5970, 10}, // retain delivery message
+	{0x080543cc, 0x080a5970, 11}, // enqueue one sale job with the original three messages
+	{0x08071b83, 0x080728ea, 12}, // begin transaction and run original delete/history handlers
+	{0x08070f33, 0x0807299c, 13}, // delete uses the mail transaction's connection
+	{0x0807214e, 0x0807299c, 13}, // history uses that same connection
+	{0x08071d4a, 0x0807299c, 13}, // final history postal IDs use that same connection
+	{0x08070fd2, 0x080a2016, 14}, // observe original delete result
+	{0x08072499, 0x080a2016, 14}, // observe original history result
+	{0x08071dfe, 0x080a2016, 15}, // commit before mailbox notifications
+	{0x080784c5, 0x080adfb6, 16}, // send success only after the DB queue commits
 }
 
 func paymentCall(address, target int64) []byte {
@@ -177,7 +191,10 @@ func (a *App) installPaymentHooks(r SQLRepository, pid int, image, imageHash str
 				return fmt.Errorf("billing instructions differ at %x: %x", site.address, buf)
 			}
 		}
-		base, err := mem.Allocate(len(auctionPaymentHook))
+		// The final header word points to 12 zeroed bytes after the immutable
+		// code. DB thread 0 owns this transient transaction state.
+		allocationSize := int(binary.LittleEndian.Uint32(auctionPaymentHook[17*4:])) + 12
+		base, err := mem.Allocate(allocationSize)
 		if err != nil {
 			return err
 		}
@@ -189,7 +206,7 @@ func (a *App) installPaymentHooks(r SQLRepository, pid int, image, imageHash str
 			}
 			// Keep the allocation if an entry could still reference it.
 			if errors.Join(failures...) == nil {
-				failures = append(failures, mem.Free(base, len(auctionPaymentHook)))
+				failures = append(failures, mem.Free(base, allocationSize))
 			}
 			return errors.Join(append([]error{cause}, failures...)...)
 		}
@@ -203,6 +220,16 @@ func (a *App) installPaymentHooks(r SQLRepository, pid int, image, imageHash str
 		}
 		if err := verifyPaymentHooks(mem, base, sites); err != nil {
 			return rollback(err)
+		}
+		if imageHash != paymentGameSHA256 {
+			generation := make([]byte, 16)
+			if _, err := rand.Read(generation); err != nil {
+				return rollback(err)
+			}
+			if _, err := r.db.Exec(`INSERT INTO taiwan_billing.robot_auction_runtime VALUES(1,?)
+				ON DUPLICATE KEY UPDATE generation=VALUES(generation)`, fmt.Sprintf("%x", generation)); err != nil {
+				return rollback(err)
+			}
 		}
 		a.appendLog(LogEvent{Type: "cera_payment", Status: marketLogStatusSuccess, Message: fmt.Sprintf("pid=%d code=0x%x bytes=%d gold-auction billing installed", pid, base, len(auctionPaymentHook))})
 		return nil
@@ -273,18 +300,24 @@ func (r SQLRepository) ensurePaymentRoutines() error {
 	if count != 2 {
 		return fmt.Errorf("gold-auction billing requires InnoDB cash and purchase tables")
 	}
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM information_schema.TABLES WHERE
+		(TABLE_SCHEMA='taiwan_cain_2nd' AND TABLE_NAME IN ('postal','letter')) OR
+		(TABLE_SCHEMA='taiwan_cain_auction_cera' AND (TABLE_NAME='auction_main' OR TABLE_NAME REGEXP '^auction_history_[0-9]{6}$'))
+		HAVING SUM(ENGINE<>'InnoDB')=0`).Scan(&count); err != nil {
+		return fmt.Errorf("gold-auction delivery requires InnoDB mail and auction tables: %w", err)
+	}
 	statements := strings.Split(auctionPaymentSQL, "-- split")
-	for _, statement := range statements[:3] {
+	for _, statement := range statements[:5] {
 		if _, err := r.db.Exec(statement); err != nil {
 			return err
 		}
 	}
-	for i, name := range []string{"robot_auction_hold_v3", "robot_auction_finish_v1"} {
+	for i, name := range []string{"robot_auction_hold_v4", "robot_auction_finish_v2"} {
 		if err := r.db.QueryRow(`SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='taiwan_billing' AND ROUTINE_NAME=?`, name).Scan(&count); err != nil {
 			return err
 		}
 		if count == 0 {
-			if _, err := r.db.Exec(statements[i+3]); err != nil {
+			if _, err := r.db.Exec(statements[i+5]); err != nil {
 				return fmt.Errorf("install %s: %w", name, err)
 			}
 		}

@@ -11,6 +11,23 @@ _Static_assert(sizeof(PrePay)==40, "game pending payment layout");
 #define FN(address, result, ...) ((result (*)(__VA_ARGS__))(address))
 #define ENTRY __attribute__((force_align_arg_pointer, visibility("hidden")))
 
+typedef struct { char delivery[0x2df]; unsigned marker; void *remove, *history; } __attribute__((packed)) Sale;
+typedef struct { void *db; Sale *sale; int failed; } SaleState;
+SaleState sale_state __attribute__((section(".state"), visibility("hidden")));
+
+static int point_query(void *db, const char *query) {
+    if (!FN(0x080a1fba, boolean, void *, const char *, ...)(db,"%s",query)) return 16;
+    return FN(0x080a2016, int, void *, boolean)(db,1);
+}
+
+static void sale_abort(void) {
+    if (sale_state.sale) {
+        point_query(sale_state.db,"ROLLBACK");
+        point_query(sale_state.db,"USE taiwan_cain_2nd");
+        sale_state=(SaleState){0};
+    }
+}
+
 static void *billing_cash(void) {
     void *helper=*(void **)0x0941f734;
     void *manager=(*(void *(**)(void *))(*(char **)helper+0x3c))(helper);
@@ -27,10 +44,10 @@ static int payment(void *cash, u64 purchase, u64 fee, int operation, u64 auction
     if (ok) {
         if (operation==2)
             ok=FN(0x083f41c0, boolean, void *, const char *, ...)(db,
-                "CALL taiwan_billing.robot_auction_hold_v3(%llu,%llu,%llu,%u,@robot_auction_error)",purchase,fee,auction,buyer);
+                "CALL taiwan_billing.robot_auction_hold_v4(%llu,%llu,%llu,%u,@robot_auction_error)",purchase,fee,auction,buyer);
         else
             ok=FN(0x083f41c0, boolean, void *, const char *, ...)(db,
-                "CALL taiwan_billing.robot_auction_finish_v1(%llu,%d,@robot_auction_error)",purchase,operation);
+                "CALL taiwan_billing.robot_auction_finish_v2(%llu,%d,@robot_auction_error)",purchase,operation);
     }
     if (ok) ok=FN(0x083f4326, boolean, void *, boolean)(db,1);
     if (ok) ok=FN(0x083f41c0, boolean, void *, const char *, ...)(db,"SELECT @robot_auction_error");
@@ -132,6 +149,7 @@ ENTRY int result_hook(void *self, void *user, char *data, int length) {
         PrePay *info=FN(0x082151b8, PrePay *, void *, unsigned)(manager,buyer);
         if (!info || length!=66 || info->purchase.id!=*(u64 *)(data+58) ||
             info->auction!=*(u64 *)(data+14) || info->price!=*(unsigned *)(data+8)) return 0;
+        if (data[12] && payment(billing_cash(),info->purchase.id,0,1,0,0)!=0) return 0;
     }
     return FN(0x084d6cda, int, void *, void *, char *, int)(self,user,data,length);
 }
@@ -161,6 +179,9 @@ ENTRY int result_queue_hook(void *queue, int index, char *guard) {
 }
 
 #define REJECTION_QUEUE_OWNER (-0x524f42)
+#define REPLY_QUEUE_OWNER (-0x524f43)
+
+static boolean send_queued_reply(void *db, u64 identity, unsigned pool);
 
 /* onAUCTION_BIDDING_GP serializer at 080784a5. Its local reply is EBP-0xb2;
  * the original request pointer is EBP-0x2c, hence packet+0x86. Both layouts
@@ -189,6 +210,7 @@ ENTRY void *point_result_hook(void *cell, char *packet) {
  * Ordinary history retains the original query and arguments. */
 ENTRY boolean rejection_query_hook(void *db, const char *format, int month,
     u64 identity, int when, int owner, unsigned buyer, int event, unsigned price, unsigned reserved) {
+    if (owner==REPLY_QUEUE_OWNER) return send_queued_reply(db,identity,buyer);
     if (owner!=REJECTION_QUEUE_OWNER)
         return FN(0x080a1fba, boolean, void *, const char *, ...)(db,format,
             month,identity,when,owner,buyer,event,price,reserved);
@@ -202,12 +224,13 @@ ENTRY boolean rejection_query_hook(void *db, const char *format, int month,
         "AND p.state<>'confirmed' AND q.buyer_postal_id=0",event,identity,buyer,price);
 }
 
-/* Point ELF 0339aa6c...: only the buyer insert in SEND_PACKAGE_BY_EXPIRE.
+/* Point ELF 0339aa6c...: buyer and seller inserts in SEND_PACKAGE_BY_EXPIRE.
  * Its parent DB transaction carries auction_id at +0x2c; the buyer package
  * begins at +0x17b. The original function returns zero after writing postal. */
 ENTRY int delivery_hook(void *handler, void *db, char *package, unsigned *postal, int type) {
+    if (sale_state.sale && sale_state.failed) { sale_abort(); return 16; }
     int result=FN(0x08071230, int, void *, void *, char *, unsigned *, int)(handler,db,package,postal,type);
-    if (result==0 && *postal) {
+    if (result==0 && *postal && type==4) {
         u64 auction=*(u64 *)(package-0x17b+0x2c);
         boolean ok=FN(0x080a1fba, boolean, void *, const char *, ...)(db,
             "UPDATE taiwan_billing.robot_auction_request q "
@@ -220,7 +243,127 @@ ENTRY int delivery_hook(void *handler, void *db, char *package, unsigned *postal
             "AND q.buyer_postal_id=0 AND m.postal_id>q.mail_floor "
             "AND m.receive_charac_no=q.buyer_id AND m.send_charac_no=q.owner_id "
             "AND m.item_id=q.item_id AND m.add_info=q.quantity AND m.type=4",*postal,auction);
-        if (ok) FN(0x080a2016, int, void *, boolean)(db,1);
+        if (ok) ok=FN(0x080a2016, int, void *, boolean)(db,1)==0;
+        if (!ok) result=16;
+    }
+    if (result) sale_abort();
+    return result;
+}
+
+/* makeSuccessfulBid originally queues delete, delivery and history separately.
+ * Keep its original messages and hand one combined job to DB thread 0. The
+ * caller's locals are fixed by the point ELF hash: delete=-0x74. Both mail
+ * branches keep their message at -0x28 through the defer hook.
+ * No game or network thread uses the DB connection. */
+ENTRY int sale_defer_hook(void *thread, void *message) {
+    *(void **)((char *)__builtin_frame_address(1)-0x28)=message;
+    return 0;
+}
+
+ENTRY int sale_queue_hook(void *thread, void *history) {
+    char *frame=__builtin_frame_address(1);
+    void *remove=*(void **)(frame-0x74), *mail=*(void **)(frame-0x28);
+    void *cell=FN(0x08056872, void *, void *)(mail);
+    Sale *sale=FN(0x080728ea, Sale *, void *)(cell);
+    sale->marker=0x524f4253;
+    sale->remove=remove; sale->history=history;
+    *(unsigned *)(sale->delivery+0x11)=sizeof(Sale);
+    *(unsigned *)((char *)cell+0x10)+=sizeof(Sale)-0x2df;
+    return FN(0x080a5970, int, void *, void *)(thread,mail);
+}
+
+static void destroy_db_message(void *message) {
+    void *cell=FN(0x08056872, void *, void *)(message);
+    char *data=FN(0x080728ea, char *, void *)(cell);
+    void *pool=FN(0x080568c4, void *, void *, int)((char *)*(void **)0x082cac90+0x5c,*(int *)(data+0x0d));
+    FN(0x080a0348, void, void *, void *)(pool,message);
+}
+
+/* This runs inside the original delivery handler, before its first insert.
+ * Replay the original delete and history handlers on this same connection,
+ * then let the original buyer/seller mail code continue in the transaction. */
+ENTRY char *sale_begin_hook(void *cell) {
+    Sale *sale=FN(0x080728ea, Sale *, void *)(cell);
+    if (*(unsigned *)(sale->delivery+0x11)!=sizeof(Sale) || sale->marker!=0x524f4253) return (char *)sale;
+    void *db=FN(0x0807299c, void *, void *, int)((char *)*(void **)0x082cac90+0x134,0);
+    sale_state=(SaleState){db,sale,0};
+    sale_state.failed=point_query(db,"START TRANSACTION");
+    if (point_query(db,"USE taiwan_cain_auction_cera")) sale_state.failed=16;
+    void *handler=*(void **)((char *)__builtin_frame_address(1)+8);
+    if (!sale_state.failed) {
+        FN(0x08070efa, int, void *, void *)(handler,FN(0x08056872, void *, void *)(sale->remove));
+        if (!sale_state.failed)
+            FN(0x08072110, int, void *, void *)(handler,FN(0x08056872, void *, void *)(sale->history));
+    }
+    destroy_db_message(sale->remove); destroy_db_message(sale->history);
+    if (point_query(db,"USE taiwan_cain_2nd")) sale_state.failed=16;
+    return (char *)sale;
+}
+
+ENTRY void *sale_connection_hook(void *connections, int index) {
+    if (!sale_state.sale) return FN(0x0807299c, void *, void *, int)(connections,index);
+    if (point_query(sale_state.db,"USE taiwan_cain_auction_cera")) sale_state.failed=16;
+    return sale_state.db;
+}
+
+/* Delete/history execs record failures; the final postal-history update is
+ * the commit boundary, before the original mailbox notifications. */
+ENTRY int sale_exec_hook(void *db, boolean multi) {
+    int result=FN(0x080a2016, int, void *, boolean)(db,multi);
+    if (sale_state.sale && result) sale_state.failed=result;
+    return result;
+}
+
+ENTRY int sale_commit_hook(void *db, boolean multi) {
+    int result=sale_exec_hook(db,multi);
+    if (sale_state.sale) {
+        if (sale_state.failed) { result=sale_state.failed; sale_abort(); }
+        else {
+            result=point_query(db,"COMMIT");
+            if (result) sale_abort();
+            else { point_query(db,"USE taiwan_cain_2nd"); sale_state=(SaleState){0}; }
+        }
     }
     return result;
+}
+
+/* Keep the actual reply message in the original DB queue until all previous
+ * sale work has committed. Its original send thread still owns transmission. */
+ENTRY int point_send_hook(void *thread, void *message) {
+    void *cell=FN(0x08056872, void *, void *)(message);
+    char *packet=FN(0x08077164, char *, void *)(cell);
+    if (*(unsigned *)(packet+2)!=84 || !packet[30])
+        return FN(0x080adfb6, int, void *, void *)(thread,message);
+    int index; __asm__("movl %%gs:-4,%0" : "=r"(index));
+    void *pool=FN(0x080568c4, void *, void *, int)((char *)*(void **)0x082cac90+0x5c,index);
+    char *auction=FN(0x080568a4, char *, void)();
+    FN(0x08055328, void, void *, u64, int, unsigned, int, unsigned)(auction+0x54,
+        ((u64)(unsigned)message<<32)|(unsigned)thread,REPLY_QUEUE_OWNER,(unsigned)pool,0,0);
+    return 0;
+}
+
+static boolean send_queued_reply(void *db, u64 identity, unsigned pool) {
+    void *thread=(void *)(unsigned)identity, *message=(void *)(unsigned)(identity>>32);
+    char *packet=FN(0x08077164, char *, void *)(FN(0x08056872, void *, void *)(message));
+    u64 purchase=*(u64 *)(packet+76);
+    unsigned delivered=0;
+    boolean ok=FN(0x080a1fba, boolean, void *, const char *, ...)(db,
+        "SELECT q.buyer_postal_id>q.mail_floor FROM taiwan_billing.robot_auction_request q "
+        "WHERE q.purchase_tran=%llu",purchase);
+    if (ok) ok=FN(0x080a2016, int, void *, boolean)(db,1)==0;
+    if (ok) ok=FN(0x080a2148, boolean, void *)(db);
+    if (ok) ok=FN(0x08072e6a, boolean, void *, int, unsigned *)(db,0,&delivered);
+    if (ok && !delivered) {
+        packet[30]=0;packet[31]=16;
+        ok=FN(0x080a1fba, boolean, void *, const char *, ...)(db,
+            "INSERT IGNORE INTO taiwan_billing.robot_auction_rejection "
+            "SELECT p.purchase_tran,q.auction_id,q.buyer_id,p.amount,16,NOW() "
+            "FROM taiwan_billing.robot_auction_payment p "
+            "JOIN taiwan_billing.robot_auction_request q USING(purchase_tran) "
+            "WHERE p.purchase_tran=%llu AND p.state='held' AND q.buyer_postal_id=0",purchase);
+        if (ok) ok=FN(0x080a2016, int, void *, boolean)(db,1)==0;
+    }
+    if (ok) FN(0x080adfb6, int, void *, void *)(thread,message);
+    else FN(0x080a01f6, void, void *, void *)((void *)pool,message);
+    return FN(0x080a1fba, boolean, void *, const char *, ...)(db,"SELECT 1");
 }

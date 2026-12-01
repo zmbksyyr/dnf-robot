@@ -30,7 +30,17 @@ CREATE TABLE IF NOT EXISTS taiwan_billing.robot_auction_rejection (
   created_at DATETIME NOT NULL
 ) ENGINE=InnoDB;
 -- split
-CREATE PROCEDURE taiwan_billing.robot_auction_hold_v3(
+CREATE TABLE IF NOT EXISTS taiwan_billing.robot_auction_runtime (
+  id TINYINT UNSIGNED PRIMARY KEY,
+  generation CHAR(32) NOT NULL
+) ENGINE=InnoDB;
+-- split
+CREATE TABLE IF NOT EXISTS taiwan_billing.robot_auction_dispatch (
+  purchase_tran BIGINT UNSIGNED PRIMARY KEY,
+  generation CHAR(32) NOT NULL
+) ENGINE=InnoDB;
+-- split
+CREATE PROCEDURE taiwan_billing.robot_auction_hold_v4(
   IN p_purchase BIGINT UNSIGNED, IN p_fee BIGINT UNSIGNED,
   IN p_auction BIGINT UNSIGNED, IN p_buyer INTEGER UNSIGNED, OUT p_error INTEGER
 )
@@ -46,10 +56,13 @@ hold_body: BEGIN
   DECLARE v_fee_item INTEGER;
   DECLARE v_existing_fee BIGINT UNSIGNED;
   DECLARE v_existing_state VARCHAR(20);
+  DECLARE v_generation CHAR(32);
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; SET p_error=16; END;
   SET p_error=0;
   IF p_purchase=0 OR p_fee=0 OR p_purchase=p_fee THEN SET p_error=1; LEAVE hold_body; END IF;
   START TRANSACTION;
+  SELECT generation INTO v_generation FROM taiwan_billing.robot_auction_runtime WHERE id=1 LOCK IN SHARE MODE;
+  IF v_generation IS NULL THEN ROLLBACK; SET p_error=16; LEAVE hold_body; END IF;
   SELECT fee_tran,state INTO v_existing_fee,v_existing_state
     FROM taiwan_billing.robot_auction_payment WHERE purchase_tran=p_purchase FOR UPDATE;
   IF v_existing_fee IS NOT NULL THEN
@@ -82,12 +95,13 @@ hold_body: BEGIN
   IF ROW_COUNT()<>1 THEN
     ROLLBACK; SET p_error=19; LEAVE hold_body;
   END IF;
+  INSERT INTO taiwan_billing.robot_auction_dispatch VALUES(p_purchase,v_generation);
   UPDATE taiwan_billing.cash_cera SET cera=cera-v_amount,mod_tran=p_purchase,mod_date=NOW() WHERE account=v_account;
   IF ROW_COUNT()<>1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='auction payment account disappeared'; END IF;
   COMMIT;
 END;
 -- split
-CREATE PROCEDURE taiwan_billing.robot_auction_finish_v1(
+CREATE PROCEDURE taiwan_billing.robot_auction_finish_v2(
   IN p_tran BIGINT UNSIGNED, IN p_confirm BOOLEAN, OUT p_error INTEGER
 )
 finish_body: BEGIN
@@ -111,6 +125,10 @@ finish_body: BEGIN
     COMMIT; LEAVE finish_body;
   END IF;
   IF v_state<>'held' THEN ROLLBACK; SET p_error=19; LEAVE finish_body; END IF;
+  IF p_confirm AND NOT EXISTS (SELECT 1 FROM taiwan_billing.robot_auction_request
+      WHERE purchase_tran=v_purchase AND buyer_postal_id>mail_floor) THEN
+    ROLLBACK; SET p_error=19; LEAVE finish_body;
+  END IF;
   IF NOT p_confirm THEN
     UPDATE taiwan_billing.cash_cera SET cera=cera+v_amount,mod_tran=v_purchase,mod_date=NOW() WHERE account=v_account;
     IF ROW_COUNT()<>1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='auction refund account disappeared'; END IF;

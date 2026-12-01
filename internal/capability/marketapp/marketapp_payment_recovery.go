@@ -9,6 +9,18 @@ import (
 // completed sale with an actual buyer attachment receipt. Missing replies and
 // legacy unknown holds retain their funds until a definite result exists.
 func (r SQLRepository) recoverCeraPayments(ctx context.Context) (int, error) {
+	// Only orders dispatched to the transactional point generation can be
+	// canceled on restart. A missing receipt means its entire sale rolled back;
+	// legacy unknown holds have no dispatch row and remain untouched.
+	if _, err := r.db.ExecContext(ctx, `INSERT IGNORE INTO taiwan_billing.robot_auction_rejection
+		SELECT p.purchase_tran,q.auction_id,q.buyer_id,p.amount,36,NOW()
+		FROM taiwan_billing.robot_auction_payment p
+		JOIN taiwan_billing.robot_auction_request q USING(purchase_tran)
+		JOIN taiwan_billing.robot_auction_dispatch d USING(purchase_tran)
+		JOIN taiwan_billing.robot_auction_runtime active ON active.id=1
+		WHERE p.state='held' AND q.buyer_postal_id=0 AND d.generation<>active.generation`); err != nil {
+		return 0, err
+	}
 	var pending int
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM taiwan_billing.robot_auction_payment p
 		JOIN taiwan_billing.robot_auction_request q USING(purchase_tran)
@@ -101,7 +113,7 @@ func (r SQLRepository) recoverCeraPayments(ctx context.Context) (int, error) {
 		if err != nil {
 			return completed, err
 		}
-		_, err = conn.ExecContext(ctx, `CALL taiwan_billing.robot_auction_finish_v1(?,?,@robot_auction_error)`, purchase, confirm)
+		_, err = conn.ExecContext(ctx, `CALL taiwan_billing.robot_auction_finish_v2(?,?,@robot_auction_error)`, purchase, confirm)
 		var code int
 		if err == nil {
 			err = conn.QueryRowContext(ctx, `SELECT @robot_auction_error`).Scan(&code)
