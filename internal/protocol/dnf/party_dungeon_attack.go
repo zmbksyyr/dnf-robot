@@ -22,7 +22,7 @@ const (
 var partyBasicAttackIntervals = map[int][]time.Duration{
 	0: {partySwordComboInterval, partySwordComboInterval}, // 545/540 ms
 	1: {350 * time.Millisecond, 250 * time.Millisecond, 450 * time.Millisecond},
-	2: {200 * time.Millisecond},                         // Bowgun preparation, then its separately owned bullet.
+	2: {200 * time.Millisecond},                         // Revolver/bowgun preparation, then a separately owned bullet.
 	3: {450 * time.Millisecond, 700 * time.Millisecond}, // 376/625 ms
 	4: {350 * time.Millisecond, 350 * time.Millisecond, 550 * time.Millisecond},
 	5: {200 * time.Millisecond},                                                 // Female revolver preparation: 186/187/189 ms in original captures.
