@@ -18,10 +18,10 @@ const (
 )
 
 // Original captures establish three swordman/female-mage swings and four
-// female-fighter/male-mage swings. A male gunner with a captured weapon profile prepares,
+// female-fighter/priest/male-mage swings. A male gunner with a captured weapon profile prepares,
 // shoots, then emits its separately owned bullet.
 func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bool {
-	if !shared.PartySkillEnabled() || !r.partySkillLoaded || (r.partySkillJob != 0 && r.partySkillJob != 1 && r.partySkillJob != 2 && r.partySkillJob != 3 && r.partySkillJob != 8) || now.Before(r.partyBasicAttackNextAt) {
+	if !shared.PartySkillEnabled() || !r.partySkillLoaded || (r.partySkillJob != 0 && r.partySkillJob != 1 && r.partySkillJob != 2 && r.partySkillJob != 3 && r.partySkillJob != 4 && r.partySkillJob != 8) || now.Before(r.partyBasicAttackNextAt) {
 		return false
 	}
 	peer := r.partyPeerForSlotUnsafe(0)
@@ -96,7 +96,7 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 	if r.partySkillJob == 0 || r.partySkillJob == 3 {
 		lastStep = 2
 	}
-	if r.partySkillJob == 1 || r.partySkillJob == 8 {
+	if r.partySkillJob == 1 || r.partySkillJob == 4 || r.partySkillJob == 8 {
 		lastStep = 3
 	}
 	if step < lastStep {
@@ -111,6 +111,12 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 			// Two original female-fighter state8/[0,1,2,3] sequences used
 			// 312/186/313 ms and 187/125/374 ms. Allow a small margin.
 			delays := [...]time.Duration{350 * time.Millisecond, 250 * time.Millisecond, 450 * time.Millisecond}
+			r.partyBasicAttackNextAt = now.Add(delays[step])
+		}
+		if r.partySkillJob == 4 {
+			// Two original priest state8/[0,1,2,3] sequences used
+			// 312/314/498 ms and 313/312/500 ms. Allow a small margin.
+			delays := [...]time.Duration{350 * time.Millisecond, 350 * time.Millisecond, 550 * time.Millisecond}
 			r.partyBasicAttackNextAt = now.Add(delays[step])
 		}
 		if gunner {
