@@ -8,23 +8,28 @@ import (
 	"time"
 )
 
-func TestGunnerBowgunMatchesOriginalUpAndDownCreates(t *testing.T) {
+func TestGunnerBulletsMatchOriginalUpAndDownCreates(t *testing.T) {
 	// Independent original-client captures, 2026-12-02: bowgun-capture-stop
 	// and bowgun-left-stop. They include an actual 22014 HIT/HP_DAMAGE chain.
 	for _, tc := range []struct {
 		name, data  string
+		job, weapon int
+		owner       uint16
 		unique      uint16
 		x, y        float32
 		right, down bool
 		rotation    [3]int16
 	}{
-		{"up-right", "000011010400ffffffff0100fd5500000000000000f0d2780100ffcf04890300004e01000077000000ee020000ee020000fffffdff64ffc2010000646400000000000000000000000100", 0x78d2, 858, 334, true, false, [3]int16{-1, -3, -156}},
-		{"down-left", "000011010400ffffffff0100fe5500000000000000f03fd50110ffcf04070300004e0100005a000000ee020000ee0200000400efff0800c2010000646400000000000000000000000100", 0xd53f, 822, 334, false, true, [3]int16{4, -17, 8}},
+		{"male-bowgun-up-right", "000011010400ffffffff0100fd5500000000000000f0d2780100ffcf04890300004e01000077000000ee020000ee020000fffffdff64ffc2010000646400000000000000000000000100", 2, 4, 4, 0x78d2, 858, 334, true, false, [3]int16{-1, -3, -156}},
+		{"male-bowgun-down-left", "000011010400ffffffff0100fe5500000000000000f03fd50110ffcf04070300004e0100005a000000ee020000ee0200000400efff0800c2010000646400000000000000000000000100", 2, 4, 4, 0xd53f, 822, 334, false, true, [3]int16{4, -17, 8}},
+		{"female-revolver-up-right", "000011010100ffffffff0100f15500000000000000f0cc1f0100ffcf0499030000560100006800000020030000200300000300fdff20fff4010000646400000000000000000000000100", 5, 0, 1, 0x1fcc, 874, 342, true, false, [3]int16{3, -3, -224}},
+		{"female-revolver-down-left", "000011010100ffffffff0100f25500000000000000f05b990110ffcf042a030000560100004f00000020030000200300000400e9fff8fef4010000646400000000000000000000000100", 5, 0, 1, 0x995b, 853, 342, false, true, [3]int16{4, -23, -264}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			body, ref := buildPartyGunnerBowgun(4, tc.unique, partyDungeonPosition{x: tc.x, y: tc.y, known: 7}, tc.right, tc.down, tc.rotation, 0x12345678)
+			weapon := partyGunnerWeapons[[2]int{tc.job, tc.weapon}]
+			body, ref := buildPartyGunnerBullet(weapon, tc.owner, tc.unique, partyDungeonPosition{x: tc.x, y: tc.y, known: 7}, tc.right, tc.down, tc.rotation, 0x12345678)
 			data, sender, ok := decodePartyPassiveObjectBody(body)
-			if !ok || sender != 4 || ref != [4]byte{0, 0xf0, byte(tc.unique), byte(tc.unique >> 8)} || !bytes.Equal(data, mustPartyHex(t, tc.data)) {
+			if !ok || sender != tc.owner || ref != [4]byte{0, 0xf0, byte(tc.unique), byte(tc.unique >> 8)} || !bytes.Equal(data, mustPartyHex(t, tc.data)) {
 				t.Fatalf("create=%x sender=%d ref=%x", data, sender, ref)
 			}
 		})

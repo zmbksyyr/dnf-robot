@@ -6,25 +6,37 @@ import (
 	"time"
 )
 
-// Original male-gunner/bowgun captures use two state8 records: [0] to
-// prepare, [0,0] or [0,1] to fire. Object 22013/22014 follows 63 ms later.
-// Unlike a mage bullet it contains the client's compressed motion descriptor:
-// speed 750, duration 450 ms and an explicit facing bit. Its attack script
-// applies the owner's weapon damage; these fields do not encode damage.
-func (r *RobotVo) partyGunnerBowgunUnsafe() bool {
-	return r.partySkillJob == 2 && r.characterResources.weaponTypeKnown && r.characterResources.weaponType == 4
+// Original gunner captures prepare with state8/[0] and fire with [0,0] or
+// [0,1]. Their independent bullets share a compressed motion descriptor;
+// each weapon retains its captured object, speed, lifetime and muzzle position.
+// The attack script applies the owner's weapon damage.
+type partyGunnerWeapon struct {
+	object            uint32
+	speed, upX, downX int32
+	upZ, downZ        int32
+	downPitch         int16
+	lifetime          time.Duration
 }
 
-func buildPartyGunnerBowgun(owner, unique uint16, position partyDungeonPosition, right, down bool, rotation [3]int16, key uint32) ([]byte, [4]byte) {
+var partyGunnerWeapons = map[[2]int]partyGunnerWeapon{
+	{2, 4}: {object: 22013, speed: 750, upX: 47, downX: 47, upZ: 119, downZ: 90, downPitch: -17, lifetime: 450 * time.Millisecond},
+	{5, 0}: {object: 22001, speed: 800, upX: 47, downX: 43, upZ: 104, downZ: 79, downPitch: -23, lifetime: 500 * time.Millisecond},
+}
+
+func (r *RobotVo) partyGunnerWeaponUnsafe() (partyGunnerWeapon, bool) {
+	weapon, known := partyGunnerWeapons[[2]int{r.partySkillJob, r.characterResources.weaponType}]
+	return weapon, known && r.characterResources.weaponTypeKnown
+}
+
+func buildPartyGunnerBullet(weapon partyGunnerWeapon, owner, unique uint16, position partyDungeonPosition, right, down bool, rotation [3]int16, key uint32) ([]byte, [4]byte) {
 	data := make([]byte, 25, 74)
 	ownerRef := partyDungeonPlayerReference(owner)
 	copy(data[2:6], ownerRef[:])
 	binary.LittleEndian.PutUint32(data[6:10], 0xffffffff)
 	binary.LittleEndian.PutUint16(data[10:12], 1)
-	object := uint32(22013)
-	z := int32(119)
+	object, dx, z := weapon.object, weapon.upX, weapon.upZ
 	if down {
-		object, z = 22014, 90
+		object, dx, z = object+1, weapon.downX, weapon.downZ
 	}
 	binary.LittleEndian.PutUint32(data[12:16], object)
 	reference := [4]byte{0, 0xf0, byte(unique), byte(unique >> 8)}
@@ -40,11 +52,10 @@ func buildPartyGunnerBowgun(owner, unique uint16, position partyDungeonPosition,
 		}
 	}
 	data = binary.LittleEndian.AppendUint32(data, mask)
-	dx := int32(47)
 	if !right {
 		dx = -dx
 	}
-	for _, value := range []int32{int32(math.Round(float64(position.x))) + dx, int32(math.Round(float64(position.y))), int32(math.Round(float64(position.z))) + z, 750, 750} {
+	for _, value := range []int32{int32(math.Round(float64(position.x))) + dx, int32(math.Round(float64(position.y))), int32(math.Round(float64(position.z))) + z, weapon.speed, weapon.speed} {
 		data = binary.LittleEndian.AppendUint32(data, uint32(value))
 	}
 	for _, angle := range rotation {
@@ -52,7 +63,7 @@ func buildPartyGunnerBowgun(owner, unique uint16, position partyDungeonPosition,
 			data = binary.LittleEndian.AppendUint16(data, uint16(angle))
 		}
 	}
-	data = binary.LittleEndian.AppendUint32(data, 450)
+	data = binary.LittleEndian.AppendUint32(data, uint32(weapon.lifetime/time.Millisecond))
 	data = append(data, 100, 100)
 	// Empty script data, no extra target, default scale. Preserve the captured
 	// final partial word, which the rolling object mask leaves unencrypted.
@@ -61,22 +72,22 @@ func buildPartyGunnerBowgun(owner, unique uint16, position partyDungeonPosition,
 	return body, reference
 }
 
-func (r *RobotVo) queuePartyGunnerBowgunUnsafe(now time.Time, position, target partyDungeonPosition) {
+func (r *RobotVo) queuePartyGunnerBulletUnsafe(now time.Time, position, target partyDungeonPosition, weapon partyGunnerWeapon) {
 	down := target.z < 60
 	rotation := [3]int16{}
 	if down {
 		// The captured downward shot uses this pitch; horizontal travel and
 		// collision still execute in the receiving monster controller.
-		rotation[1] = -17
+		rotation[1] = weapon.downPitch
 	}
 	unique, key := r.nextPartyObjectIdentityUnsafe(now)
-	body, reference := buildPartyGunnerBowgun(r.partySelfPeer.uniqueID, unique, position, target.x >= position.x, down, rotation, key)
-	object := uint32(22013)
+	body, reference := buildPartyGunnerBullet(weapon, r.partySelfPeer.uniqueID, unique, position, target.x >= position.x, down, rotation, key)
+	object := weapon.object
 	if down {
-		object = 22014
+		object++
 	}
 	r.partyBasicProjectiles = append(r.partyBasicProjectiles, partyBasicProjectile{
-		due: now.Add(63 * time.Millisecond), lifetime: 450 * time.Millisecond,
+		due: now.Add(63 * time.Millisecond), lifetime: weapon.lifetime,
 		body: body, reference: reference, objectIndex: object, stopOnHit: true,
 	})
 }

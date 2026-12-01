@@ -25,6 +25,7 @@ var partyBasicAttackIntervals = map[int][]time.Duration{
 	2: {200 * time.Millisecond},                         // Bowgun preparation, then its separately owned bullet.
 	3: {450 * time.Millisecond, 700 * time.Millisecond}, // 376/625 ms
 	4: {350 * time.Millisecond, 350 * time.Millisecond, 550 * time.Millisecond},
+	5: {200 * time.Millisecond},                                                 // Female revolver preparation: 186/187/189 ms in original captures.
 	6: {550 * time.Millisecond, 350 * time.Millisecond, 450 * time.Millisecond}, // 500/314/310 and 500/312/374 ms
 	7: {partyBasicComboInterval, partyBasicComboInterval, partyBasicComboInterval},
 	8: {partyBasicComboInterval, partyBasicComboInterval, partyBasicComboInterval},
@@ -58,7 +59,10 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 		return false
 	}
 	inRange := partyCloseAttackInRange(position, target)
-	gunner := r.partyGunnerBowgunUnsafe()
+	gunnerWeapon, gunner := r.partyGunnerWeaponUnsafe()
+	if r.partySkillJob == 5 && !gunner {
+		return false
+	}
 	if r.partySkillJob == 2 && !gunner {
 		intervals = nil
 	}
@@ -97,7 +101,7 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 		r.queuePartyMageProjectileUnsafe(now, step, position, target)
 	}
 	if gunner && step == 1 {
-		r.queuePartyGunnerBowgunUnsafe(now, position, target)
+		r.queuePartyGunnerBulletUnsafe(now, position, target, gunnerWeapon)
 	}
 	r.partyDungeonWorld.noteTargetAttack(targetID, now)
 	r.recordPartyDungeonBodyUnsafe(peer.accID, "TX", attack)
