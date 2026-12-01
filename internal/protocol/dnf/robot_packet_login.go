@@ -1,6 +1,7 @@
 package dnf
 
 import (
+	"context"
 	"encoding/binary"
 	"robot/internal/shared"
 	"time"
@@ -147,6 +148,9 @@ func (r *RobotVo) sendSelectCharacUnsafe(_ string) bool {
 	if r.State != StateLogin || r.SelectCharacSent {
 		return false
 	}
+	if !r.waitAccountLoginUnsafe() {
+		return false
+	}
 	// CMD 4/12 selects a character-list slot. The database charac_no stored in
 	// CID is runtime identity and must never be narrowed into this byte.
 	r.selectCharac[0] = r.CharacterSlot
@@ -159,4 +163,41 @@ func (r *RobotVo) sendSelectCharacUnsafe(_ string) bool {
 	}
 	r.SelectCharacSent = true
 	return true
+}
+
+func (r *RobotVo) waitAccountLoginUnsafe() bool {
+	if r.DB == nil {
+		return true
+	}
+	parent := context.Background()
+	if r.Controller != nil {
+		parent = r.Controller.context()
+	}
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	defer cancel()
+	// The original game queues its account-login write after sending the
+	// character list. Selecting immediately can let inventory rejection queue
+	// logout first, followed by a late login_status=1 write. Observe the login
+	// commit before sending command 4 so the eventual logout remains last.
+	for {
+		var online bool
+		err := r.DB.QueryRowContext(ctx, `SELECT EXISTS(
+			SELECT 1 FROM taiwan_login.login_account_3 WHERE m_id=? AND login_status=1
+		)`, r.UID).Scan(&online)
+		if err != nil {
+			foundationlog.Robotf("[RobotVo] account_login_wait_failed uid=%d err=%v\n", r.UID, err)
+			return false
+		}
+		if online {
+			return true
+		}
+		timer := time.NewTimer(100 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			foundationlog.Robotf("[RobotVo] account_login_wait_failed uid=%d err=%v\n", r.UID, ctx.Err())
+			return false
+		case <-timer.C:
+		}
+	}
 }
