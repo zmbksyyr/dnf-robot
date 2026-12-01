@@ -32,6 +32,7 @@ type EquipmentCatalogItem struct {
 	Expire         bool                `json:"expire,omitempty"`
 	StackLimit     int                 `json:"stack_limit,omitempty"`
 	UseJob         []int               `json:"use_job,omitempty"`
+	RequiredSkill  int                 `json:"required_skill,omitempty"`
 	RecipeTargetID int                 `json:"recipe_target_id,omitempty"`
 	Resources      *EquipmentResources `json:"resources,omitempty"`
 	// Preserve the typed top-level [part set index] declarations in order,

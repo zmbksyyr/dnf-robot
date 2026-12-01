@@ -29,7 +29,6 @@ func (m *RobotManager) RepairRobotEquipment() (EquipmentRepairResult, error) {
 	if len(items) == 0 {
 		return EquipmentRepairResult{}, fmt.Errorf("equipment catalog is empty")
 	}
-	itemsByID := equipmentCatalogByID(items)
 	records, err := repository.RobotEquipmentRecords()
 	if err != nil {
 		return EquipmentRepairResult{}, err
@@ -37,10 +36,12 @@ func (m *RobotManager) RepairRobotEquipment() (EquipmentRepairResult, error) {
 	result := EquipmentRepairResult{Scanned: len(records)}
 	var repairErr error
 	for _, record := range records {
+		eligible := equipcap.FilterByLearnedSkills(items, record.SkillSlots)
+		itemsByID := equipmentCatalogByID(eligible)
 		if !equipcap.EquipmentSlotsNeedRepair(record.Raw, itemsByID, record.Info.Level, record.Info.Job, rc) {
 			continue
 		}
-		raw := equipcap.BuildEquipmentSlots(items, record.Info.Level, record.Info.Job, rc, m.randIntn, m.withRand)
+		raw := equipcap.BuildEquipmentSlots(eligible, record.Info.Level, record.Info.Job, rc, m.randIntn, m.withRand)
 		if equipcap.EquipmentSlotsNeedRepair(raw, itemsByID, record.Info.Level, record.Info.Job, rc) {
 			repairErr = errors.Join(repairErr, fmt.Errorf("cannot build valid equipment for uid=%d cid=%d level=%d job=%d", record.Info.UID, record.Info.CID, record.Info.Level, record.Info.Job))
 			continue

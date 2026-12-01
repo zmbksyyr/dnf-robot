@@ -98,10 +98,11 @@ func (r *SQLRepository) SelectRobots(req robotcap.CommandRequest) ([]robotcap.In
 }
 
 func (r *SQLRepository) RobotEquipmentRecords() ([]robotcap.EquipmentRecord, error) {
-	rows, err := r.Query(`SELECT r.uid,r.cid,IFNULL(c.charac_name,''),IFNULL(c.lev,0),IFNULL(c.job,0),IFNULL(c.grow_type,0),UNCOMPRESS(i.equipslot)
+	rows, err := r.Query(`SELECT r.uid,r.cid,IFNULL(c.charac_name,''),IFNULL(c.lev,0),IFNULL(c.job,0),IFNULL(c.grow_type,0),UNCOMPRESS(i.equipslot),UNCOMPRESS(s.skill_slot)
 		FROM d_starsky.robot_registry r
 		JOIN taiwan_cain.charac_info c ON c.charac_no=r.cid AND c.m_id=r.uid AND c.delete_flag=0
 		JOIN taiwan_cain_2nd.inventory i ON i.charac_no=r.cid
+		LEFT JOIN taiwan_cain_2nd.skill s ON s.charac_no=r.cid
 		ORDER BY r.uid`)
 	if err != nil {
 		return nil, err
@@ -110,7 +111,7 @@ func (r *SQLRepository) RobotEquipmentRecords() ([]robotcap.EquipmentRecord, err
 	out := make([]robotcap.EquipmentRecord, 0)
 	for rows.Next() {
 		var record robotcap.EquipmentRecord
-		if err := rows.Scan(&record.Info.UID, &record.Info.CID, &record.Info.Name, &record.Info.Level, &record.Info.Job, &record.Info.Grow, &record.Raw); err != nil {
+		if err := rows.Scan(&record.Info.UID, &record.Info.CID, &record.Info.Name, &record.Info.Level, &record.Info.Job, &record.Info.Grow, &record.Raw, &record.SkillSlots); err != nil {
 			return nil, err
 		}
 		record.Info.Name = charset.DecodeGameText(record.Info.Name)

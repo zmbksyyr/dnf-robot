@@ -29,8 +29,8 @@ type pvfManifest struct {
 	Runtime           interface{} `json:"runtime,omitempty"`
 }
 
-// Version 33 retains ordinary equipment's typed part-set declarations.
-const pvfExportVersion = 33
+// Version 34 preserves equipment's required learned skill for equip selection.
+const pvfExportVersion = 34
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16

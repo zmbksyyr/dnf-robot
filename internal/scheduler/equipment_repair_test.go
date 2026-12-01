@@ -80,3 +80,44 @@ func TestRepairRobotEquipmentWritesOnlyInvalidRecords(t *testing.T) {
 		t.Fatal("repaired equipment remains invalid")
 	}
 }
+
+func TestRepairRobotEquipmentHonorsPersistedRequiredSkill(t *testing.T) {
+	paths := layout.New(t.TempDir())
+	if err := paths.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	data := []byte(`[{"id":100,"item_type":1,"level":50,"use_job":[1],"required_skill":34},{"id":101,"item_type":1,"level":50,"use_job":[1]}]`)
+	if err := os.WriteFile(paths.PVFEquipment(), data, 0644); err != nil {
+		t.Fatal(err)
+	}
+	raw := make([]byte, 12*61)
+	binary.LittleEndian.PutUint32(raw[2:6], 100)
+	skills := make([]byte, 408)
+	skills[0], skills[1] = 34, 1
+	// Feed persisted fields through JSON so the regression also proves that
+	// the old record/catalog model silently discarded these requirements.
+	recordsJSON, err := json.Marshal([]map[string]interface{}{
+		{"Info": robotcap.Info{UID: 1, CID: 101, Level: 50, Job: 1, Grow: 2}, "Raw": raw, "SkillSlots": []byte(nil)},
+		{"Info": robotcap.Info{UID: 2, CID: 102, Level: 50, Job: 1, Grow: 2}, "Raw": raw, "SkillSlots": skills},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records []robotcap.EquipmentRecord
+	if err := json.Unmarshal(recordsJSON, &records); err != nil {
+		t.Fatal(err)
+	}
+	db := &equipmentRepairTestDatabase{records: records, saved: make(map[int][]byte)}
+	manager := NewRobotManager(db, &config.SysConfig{ConfigDir: paths.Root}, nil)
+	manager.characterCacheInvalidate = func(int) error { return nil }
+	result, err := manager.RepairRobotEquipment()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Repaired != 1 || result.Invalidated != 1 || len(db.saved) != 1 {
+		t.Fatalf("result=%+v saved=%v, want only missing-skill character repaired", result, db.saved)
+	}
+	if got := binary.LittleEndian.Uint32(db.saved[101][2:6]); got != 101 {
+		t.Fatalf("replacement=%d, want unrestricted weapon101", got)
+	}
+}

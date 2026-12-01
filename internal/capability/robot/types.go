@@ -31,8 +31,9 @@ type Info struct {
 }
 
 type EquipmentRecord struct {
-	Info Info
-	Raw  []byte
+	Info       Info
+	Raw        []byte
+	SkillSlots []byte
 }
 
 type PositionUpdate struct {

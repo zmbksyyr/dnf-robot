@@ -226,6 +226,7 @@ type SchemaRepository interface {
 	ClearTradePunish(uid int) (int64, error)
 	CreateBaseCharacter(info robotcap.Info, rc robotconfig.RuntimeConfig) error
 	SaveEquipmentSlots(cid int, raw []byte) error
+	CharacterSkillSlots(cid int) ([]byte, error)
 	ReplaceAvatarItems(cid int, selected map[int]shared.EquipmentCatalogItem) error
 	ReplacePetItems(cid int, pet shared.EquipmentCatalogItem, artifacts map[int]shared.EquipmentCatalogItem) error
 	MarkStoreStarted(uid int) error
@@ -370,6 +371,10 @@ func (missingSchemaRepository) CreateBaseCharacter(robotcap.Info, robotconfig.Ru
 
 func (missingSchemaRepository) SaveEquipmentSlots(int, []byte) error {
 	return errors.New("scheduler schema repository is not configured")
+}
+
+func (missingSchemaRepository) CharacterSkillSlots(int) ([]byte, error) {
+	return nil, errors.New("scheduler schema repository is not configured")
 }
 
 func (missingSchemaRepository) ReplaceAvatarItems(int, map[int]shared.EquipmentCatalogItem) error {

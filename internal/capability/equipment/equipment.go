@@ -88,6 +88,24 @@ func UsableByJob(jobs []int, job int) bool {
 	return false
 }
 
+// FilterByLearnedSkills uses the persisted active skill tree, not a class's
+// possible maximum skills. A reset/unlearned weapon mastery cannot qualify.
+func FilterByLearnedSkills(items []shared.EquipmentCatalogItem, skillSlots []byte) []shared.EquipmentCatalogItem {
+	learned := make(map[int]bool)
+	for i := 0; i+1 < len(skillSlots); i += 2 {
+		if skillSlots[i+1] > 0 {
+			learned[int(skillSlots[i])] = true
+		}
+	}
+	out := make([]shared.EquipmentCatalogItem, 0, len(items))
+	for _, item := range items {
+		if item.RequiredSkill == 0 || learned[item.RequiredSkill] {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
 func AvatarUsableByJob(item shared.EquipmentCatalogItem, job int) bool {
 	if item.ItemType < 20 || item.ItemType > 29 {
 		return false

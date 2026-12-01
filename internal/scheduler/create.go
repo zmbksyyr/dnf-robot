@@ -38,6 +38,11 @@ func (m *RobotManager) equipFromCatalog(cid int, level int, job int, rc robotcon
 	if len(items) == 0 {
 		return nil
 	}
+	skills, err := m.schemaRepo().CharacterSkillSlots(cid)
+	if err != nil {
+		return fmt.Errorf("read equipment required skills cid=%d: %w", cid, err)
+	}
+	items = equipcap.FilterByLearnedSkills(items, skills)
 	raw := equipcap.BuildEquipmentSlots(items, level, job, rc, m.randIntn, m.withRand)
 	if equipcap.EquipmentSlotsNeedRepair(raw, equipmentCatalogByID(items), level, job, rc) {
 		return fmt.Errorf("generated equipment is incomplete or invalid for cid=%d level=%d job=%d", cid, level, job)

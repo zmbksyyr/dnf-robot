@@ -20,3 +20,9 @@ func maxRobotSkillSlots(job, grow int) ([]byte, error) {
 	}
 	return equipcap.CompressRaw(raw), nil
 }
+
+func (r *SQLRepository) CharacterSkillSlots(cid int) ([]byte, error) {
+	var raw []byte
+	err := r.QueryRow("SELECT UNCOMPRESS(skill_slot) FROM taiwan_cain_2nd.skill WHERE charac_no=?", cid).Scan(&raw)
+	return raw, err
+}

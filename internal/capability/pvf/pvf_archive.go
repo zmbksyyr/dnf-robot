@@ -359,6 +359,8 @@ func extractItemList(a *pvfArchive, listPath, prefix string, stackable bool) []s
 				item.Durability = atoi(nextLine(lines, i))
 			case "[minimum level]":
 				item.Level = atoi(nextLine(lines, i))
+			case "[required skill]":
+				item.RequiredSkill = atoi(nextLine(lines, i))
 			case "[stack limit]":
 				item.StackLimit = atoi(nextLine(lines, i))
 			case "[equipment type]":
