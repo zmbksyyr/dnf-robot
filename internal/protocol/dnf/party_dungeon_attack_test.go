@@ -150,7 +150,7 @@ func TestNormalAttackFacesOwnTargetAndWaitsForAcknowledgementBeforeRecovery(t *t
 	for _, tc := range []struct {
 		name string
 		job  int
-	}{{"swordman", 0}, {"gunner", 2}, {"male-mage", 8}} {
+	}{{"swordman", 0}, {"female-fighter", 1}, {"gunner", 2}, {"male-mage", 8}} {
 		t.Run(tc.name, func(t *testing.T) {
 			testNormalAttackFacesOwnTargetAndWaitsForAcknowledgementBeforeRecovery(t, tc.job)
 		})
@@ -211,7 +211,7 @@ func testNormalAttackFacesOwnTargetAndWaitsForAcknowledgementBeforeRecovery(t *t
 	if job == 0 {
 		interval = partySwordComboInterval
 	}
-	if job == 8 {
+	if job == 1 || job == 8 {
 		interval = partyBasicComboInterval
 	}
 	if r.partyBasicAttackNextAt != now.Add(interval) || r.partySkillRecoverAt != now.Add(partySkillRecoverDelay) || len(r.partySkillReadyAt) != 0 || len(r.partyDungeonFollow) != 0 {
@@ -239,7 +239,7 @@ func TestNormalAttackRequiresSupportedActorAndCurrentEnemyInRange(t *testing.T) 
 		name   string
 		change func(*RobotVo, [4]byte)
 	}{
-		{"other-job", func(r *RobotVo, e [4]byte) { r.partySkillJob = 1 }},
+		{"other-job", func(r *RobotVo, e [4]byte) { r.partySkillJob = 4 }},
 		{"unknown-profile", func(r *RobotVo, e [4]byte) { r.partySkillLoaded = false }},
 		{"cooling", func(r *RobotVo, e [4]byte) { r.partyBasicAttackNextAt = now.Add(time.Second) }},
 		{"dead-target", func(r *RobotVo, e [4]byte) {
@@ -481,7 +481,7 @@ func TestMaleMageComboCannotCarryAcrossTargetLossOrInterruption(t *testing.T) {
 }
 
 func TestDisabledPartyCombatDoesNotSendBasicOrActiveAttack(t *testing.T) {
-	for _, job := range []int{0, 3, 8} {
+	for _, job := range []int{0, 1, 3, 8} {
 		for _, active := range []bool{false, true} {
 			t.Run(fmt.Sprintf("job%d/active%t", job, active), func(t *testing.T) {
 				now := time.Now()
@@ -501,6 +501,29 @@ func TestDisabledPartyCombatDoesNotSendBasicOrActiveAttack(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestFemaleFighterFourStageComboFromOriginalClient(t *testing.T) {
+	now := time.Now()
+	r, _, enemy := basicAttackTestRobot(t, now)
+	r.partySkillJob = 1
+	sender, receiver := comboTestTransport(t, r)
+	for step := byte(0); step < 4; step++ {
+		r.flushPartyDungeonSkillUnsafe(sender, now)
+		readComboState(t, receiver, 8, step, 2)
+		r.buildPartyTQOSRepliesUnsafe(buildPartyTQOSAck(0, uint32(step)), 1, r.partyPeers[0])
+		if step < 3 {
+			if r.partyBasicAttackTarget != enemy || r.partyBasicAttackStep != step+1 {
+				t.Fatal("female fighter lost its four-stage combo target")
+			}
+			now = r.partyBasicAttackNextAt
+		}
+	}
+	if r.partyBasicAttackStep != 0 || r.partyBasicAttackTarget != [4]byte{} {
+		t.Fatal("female fighter continued beyond its four captured attack motions")
+	}
+	r.flushPartyDungeonSkillUnsafe(sender, now.Add(partySkillRecoverDelay))
+	readComboState(t, receiver, 0, 0, 1)
 }
 
 func TestFemaleMageThreeStageComboFromOriginalClient(t *testing.T) {

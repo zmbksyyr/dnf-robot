@@ -18,10 +18,10 @@ const (
 )
 
 // Original captures establish three swordman/female-mage swings and four
-// male-mage swings. A male gunner with a captured weapon profile prepares,
+// female-fighter/male-mage swings. A male gunner with a captured weapon profile prepares,
 // shoots, then emits its separately owned bullet.
 func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bool {
-	if !shared.PartySkillEnabled() || !r.partySkillLoaded || (r.partySkillJob != 0 && r.partySkillJob != 2 && r.partySkillJob != 3 && r.partySkillJob != 8) || now.Before(r.partyBasicAttackNextAt) {
+	if !shared.PartySkillEnabled() || !r.partySkillLoaded || (r.partySkillJob != 0 && r.partySkillJob != 1 && r.partySkillJob != 2 && r.partySkillJob != 3 && r.partySkillJob != 8) || now.Before(r.partyBasicAttackNextAt) {
 		return false
 	}
 	peer := r.partyPeerForSlotUnsafe(0)
@@ -96,7 +96,7 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 	if r.partySkillJob == 0 || r.partySkillJob == 3 {
 		lastStep = 2
 	}
-	if r.partySkillJob == 8 {
+	if r.partySkillJob == 1 || r.partySkillJob == 8 {
 		lastStep = 3
 	}
 	if step < lastStep {
@@ -106,6 +106,12 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 		if r.partySkillJob == 0 {
 			// Original swordman state8/[0,1,2] advances after 545/540 ms.
 			r.partyBasicAttackNextAt = now.Add(partySwordComboInterval)
+		}
+		if r.partySkillJob == 1 {
+			// Two original female-fighter state8/[0,1,2,3] sequences used
+			// 312/186/313 ms and 187/125/374 ms. Allow a small margin.
+			delays := [...]time.Duration{350 * time.Millisecond, 250 * time.Millisecond, 450 * time.Millisecond}
+			r.partyBasicAttackNextAt = now.Add(delays[step])
 		}
 		if gunner {
 			r.partyBasicAttackNextAt = now.Add(200 * time.Millisecond)
