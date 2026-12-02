@@ -30,6 +30,7 @@ type CharacterResourceDefinitions struct {
 	ArmorMasteries           []CharacterArmorMastery      `json:"armor_masteries,omitempty"`
 	EquipmentPartSetsKnown   bool                         `json:"equipment_part_sets_known"`
 	EquipmentPartSets        []EquipmentPartSetResources  `json:"equipment_part_sets,omitempty"`
+	DamageFormula            *DamageFormulaConstants      `json:"damage_formula,omitempty"`
 }
 
 // ResourceBonus contains only HP/MP and the primary attributes that feed them.
@@ -50,6 +51,7 @@ type characterResourceDefinitionsSnapshot struct {
 	collection         [4]TitlebookCategoryResources
 	partSetsKnown      bool
 	partSets           map[int]EquipmentPartSetResources
+	damageFormula      *DamageFormulaConstants
 }
 
 var characterResourceDefinitions atomic.Pointer[characterResourceDefinitionsSnapshot]
@@ -67,6 +69,18 @@ func SetCharacterResourceDefinitions(definitions *CharacterResourceDefinitions) 
 		return fmt.Errorf("unsupported character resource catalog version %d", definitions.Version)
 	}
 	snapshot := &characterResourceDefinitionsSnapshot{defaultKnown: definitions.TitlebookDefaultKnown, weapons: make(map[int][][4]float32)}
+	if definitions.DamageFormula != nil {
+		constants := *definitions.DamageFormula
+		for _, value := range constants {
+			if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {
+				return fmt.Errorf("invalid damage formula constant %g", value)
+			}
+		}
+		if constants[0] <= 0 || constants[2] < 0 {
+			return fmt.Errorf("invalid physical damage divisors")
+		}
+		snapshot.damageFormula = &constants
+	}
 	if err := snapshot.setTitlebookCollection(definitions); err != nil {
 		return err
 	}
@@ -127,6 +141,14 @@ func SetCharacterResourceDefinitions(definitions *CharacterResourceDefinitions) 
 
 func validResourceEffect(effect ResourceEffect) bool {
 	return effect.Stat >= 0 && effect.Stat <= 63 && !math.IsNaN(float64(effect.Value)) && !math.IsInf(float64(effect.Value), 0)
+}
+
+func CharacterDamageFormula() (DamageFormulaConstants, bool) {
+	snapshot := characterResourceDefinitions.Load()
+	if snapshot == nil || snapshot.damageFormula == nil {
+		return DamageFormulaConstants{}, false
+	}
+	return *snapshot.damageFormula, true
 }
 
 func TitlebookDefaultResourceBonus() (ResourceBonus, bool) {

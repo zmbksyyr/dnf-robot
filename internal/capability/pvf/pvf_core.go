@@ -29,8 +29,8 @@ type pvfManifest struct {
 	Runtime           interface{} `json:"runtime,omitempty"`
 }
 
-// Version 41 corrects ANI header properties and publishes player idle geometry.
-const pvfExportVersion = 43
+// Version 44 retains the native damage formula constants from etcparameter.
+const pvfExportVersion = 44
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16
