@@ -62,7 +62,15 @@ func (a *App) stopMarketServiceForItemInfo(name, addr, bin string) error {
 	// The server's /root/stop script uses SIGKILL for these legacy services.
 	// They do not reliably handle SIGTERM, so waiting for graceful shutdown adds
 	// a fixed delay before reaching the same result.
-	_ = exec.Command("pkill", "-KILL", "-x", process).Run()
+	if pid > 0 {
+		target, err := os.FindProcess(pid)
+		if err != nil {
+			return err
+		}
+		if err := target.Kill(); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if marketServicePID(bin) <= 0 && !tcpReady(addr, 200*time.Millisecond) {
@@ -89,19 +97,29 @@ func marketServicePID(bin string) int {
 	if name == "" || name == "." || name == "/" {
 		return 0
 	}
-	out, err := exec.Command("pidof", name).Output()
+	target, err := filepath.EvalSymlinks(strings.TrimSpace(bin))
 	if err != nil {
 		return 0
 	}
-	fields := strings.Fields(string(out))
-	if len(fields) == 0 {
-		return 0
-	}
-	pid, err := strconv.Atoi(fields[0])
+	target, err = filepath.Abs(target)
 	if err != nil {
 		return 0
 	}
-	return pid
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return 0
+	}
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil || pid <= 0 {
+			continue
+		}
+		image, err := os.Readlink(filepath.Join("/proc", entry.Name(), "exe"))
+		if err == nil && filepath.Clean(image) == target {
+			return pid
+		}
+	}
+	return 0
 }
 
 func prepareMarketServiceDir(dir string) error {
