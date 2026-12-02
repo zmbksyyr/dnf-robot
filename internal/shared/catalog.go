@@ -35,6 +35,11 @@ type EquipmentCatalogItem struct {
 	RequiredSkill  int                 `json:"required_skill,omitempty"`
 	RecipeTargetID int                 `json:"recipe_target_id,omitempty"`
 	Resources      *EquipmentResources `json:"resources,omitempty"`
+
+	// Native eligibility also requires a resolved character-item replacement.
+	// The script declaration alone does not supply the active replacement list.
+	CharacterItemCheck bool `json:"character_item_check,omitempty"`
+
 	// Preserve the typed top-level [part set index] declarations in order,
 	// including repeats. Known empty differs from an older/unknown catalog;
 	// these definitions alone do not establish native runtime eligibility.

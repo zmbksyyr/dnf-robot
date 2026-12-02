@@ -96,6 +96,12 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		if item.Level > int(r.characterLevel.level) {
 			continue
 		}
+		if item.CharacterItemCheck {
+			// Native 0x78f44d rejects an enabled check with an empty active
+			// replacement list. USERINFO does not include that runtime list.
+			foundationlog.Robotf("[CHARACTER_RESOURCE_SKIP] uid=%d cid=%d reason=character_item_check_unresolved slot=%d item=%d\n", r.UID, r.CID, slot, id)
+			return
+		}
 		if skill := item.RequiredSkill; skill > 0 && (skill >= len(r.partySkillLevels) || r.partySkillLevels[skill] == 0) {
 			// An equipped item without its required mastery is inactive in the
 			// original client, including its weapon rate and part-set membership.

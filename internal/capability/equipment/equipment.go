@@ -231,7 +231,7 @@ func SelectEquipment(items []shared.EquipmentCatalogItem, level int, job int, rc
 	}
 	for _, item := range items {
 		slot, wanted := slotByItemType[item.ItemType]
-		if !wanted || item.ID == 0 || item.Expire || !shared.ClientCompatibleEquipment(item) || item.Level > level {
+		if !wanted || item.ID == 0 || item.Expire || !shared.ClientCompatibleEquipment(item) || item.CharacterItemCheck || item.Level > level {
 			continue
 		}
 		if rc.EquipRarityMax > 0 && (item.Rarity < rc.EquipRarityMin || item.Rarity > rc.EquipRarityMax) {
@@ -479,7 +479,7 @@ func configuredEquipmentSlot(slots []int, wanted int) bool {
 }
 
 func equipmentCandidate(item shared.EquipmentCatalogItem, slot, level, job int, rc robotconfig.RuntimeConfig) bool {
-	if item.ID <= 0 || item.ItemType != slot || item.Expire || !shared.ClientCompatibleEquipment(item) || item.Level > level || !UsableByJob(item.UseJob, job) {
+	if item.ID <= 0 || item.ItemType != slot || item.Expire || !shared.ClientCompatibleEquipment(item) || item.CharacterItemCheck || item.Level > level || !UsableByJob(item.UseJob, job) {
 		return false
 	}
 	return rc.EquipRarityMax <= 0 || item.Rarity >= rc.EquipRarityMin && item.Rarity <= rc.EquipRarityMax
