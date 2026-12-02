@@ -21,6 +21,7 @@ type characterResourcePool struct {
 	definitionMP                int32
 	titlebookDefaultKnown       bool
 	titlebookCollectionKnown    bool
+	armorMasteryKnown           bool
 	titlebook                   characterTitlebookInfo
 	definitionGeneration        uint64
 	definitionTitlebookRevision uint64
@@ -54,6 +55,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	pool.equipmentComplete, pool.weaponTypeKnown = false, false
 	pool.titlebookDefaultKnown = false
 	pool.titlebookCollectionKnown = false
+	pool.armorMasteryKnown = false
 	pool.definitionHP, pool.definitionMP = 0, 0
 	pool.equipmentSkillMP = [26][]shared.EquipmentSkillMP{}
 	pool.equipmentPartSetSkillMP = [26][]shared.EquipmentSkillMP{}
@@ -75,6 +77,8 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	partSetUnknown := false
 	var sets []shared.EquipmentResourceSet
 	weaponType, weaponTypeKnown := 0, false
+	var armorWeights shared.ArmorMasteryWeights
+	armorInputsKnown := true
 	add := func(stat shared.ResourceStats) {
 		hp += stat.HP
 		mp += stat.MP
@@ -130,6 +134,10 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 			}
 		}
 		equipped[id] = true
+		if slot >= 12 && slot <= 16 {
+			upgrade, known := info.equipment.nativeUpgradeValue(slot)
+			armorInputsKnown = armorWeights.Add(slot, item.SubType, item.Level, item.Rarity, int(upgrade)) && known && armorInputsKnown
+		}
 		if !item.PartSetIndicesKnown && len(item.PartSetIndices) > 0 {
 			// A present but older/partial declaration cannot be treated as an
 			// empty set reference. Payment must remain conservative.
@@ -269,7 +277,9 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	// USERINFO uses global slots: title 11, magic stone 21.
 	effects, defaultKnown, collectionKnown := shared.TitlebookResourceEffects(occupied, info.equipment.itemID(11))
 	pool.titlebookDefaultKnown, pool.titlebookCollectionKnown = defaultKnown, collectionKnown
-	if defaultKnown {
+	mastery, masteryKnown := shared.ArmorMasteryResourceBonus(r.partySkillJob, r.partySkillLevels[:], armorWeights)
+	pool.armorMasteryKnown = masteryKnown && armorInputsKnown
+	if defaultKnown && pool.armorMasteryKnown {
 		// Apply percentages sequentially, starting with the existing bank's
 		// rates. Aggregating -90% and +10% first changes float32 rounding.
 		definitionHP, definitionMP, vit, spi := hp, mp, vitality, spirit
@@ -296,6 +306,13 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 				*flat += int(effect.Value)
 			}
 		}
+		// Native armor mastery follows the titlebook bank and precedes the
+		// primary-stat multipliers. Keep this projection separate from current
+		// resources, which still require a real resource notification.
+		definitionHP += int(mastery.HP)
+		definitionMP += int(mastery.MP)
+		vit += int(mastery.Vitality)
+		spi += int(mastery.Spirit)
 		finalVit := max(0, int32(float32(vit)*vitMultiplier))
 		finalSpi := max(0, int32(float32(spi)*spiMultiplier))
 		finalHPRate := hpMultiplier + float32(float32(finalVit)/250)
@@ -303,7 +320,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		pool.definitionHP = max(1, int32(float32(definitionHP)*finalHPRate))
 		pool.definitionMP = max(1, int32(float32(definitionMP)*finalMPRate))
 	}
-	foundationlog.Robotf("[CHARACTER_RESOURCE_EQUIPMENT] uid=%d cid=%d source=pvf_equipment hp=%d mp=%d vitality=%d spirit=%d hp_rate=%g mp_rate=%g weapon_type=%d mp_regen=%d mp_regen_known=%t titlebook_default_known=%t titlebook_collection_known=%t definition_hp=%d definition_mp=%d final_resources_known=false\n", r.UID, r.CID, maxHP, maxMP, vitality, spirit, hpRate, mpRate, weaponType, regen, regenKnown, pool.titlebookDefaultKnown, pool.titlebookCollectionKnown, pool.definitionHP, pool.definitionMP)
+	foundationlog.Robotf("[CHARACTER_RESOURCE_EQUIPMENT] uid=%d cid=%d source=pvf_equipment hp=%d mp=%d vitality=%d spirit=%d hp_rate=%g mp_rate=%g weapon_type=%d mp_regen=%d mp_regen_known=%t titlebook_default_known=%t titlebook_collection_known=%t armor_mastery_known=%t mastery_hp=%d mastery_mp=%d mastery_vitality=%d mastery_spirit=%d definition_hp=%d definition_mp=%d final_resources_known=false\n", r.UID, r.CID, maxHP, maxMP, vitality, spirit, hpRate, mpRate, weaponType, regen, regenKnown, pool.titlebookDefaultKnown, pool.titlebookCollectionKnown, pool.armorMasteryKnown, mastery.HP, mastery.MP, mastery.Vitality, mastery.Spirit, pool.definitionHP, pool.definitionMP)
 }
 
 func (r *RobotVo) seedPartyResourcesUnsafe() {

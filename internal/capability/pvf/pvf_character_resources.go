@@ -33,6 +33,7 @@ func loadCharacterResourceCatalog(path string) error {
 func extractCharacterResources(archive *pvfArchive) shared.CharacterResourceDefinitions {
 	out := shared.CharacterResourceDefinitions{Version: 1}
 	out.SubweaponMasteries = extractSubweaponMasteries(archive)
+	out.ArmorMasteries = extractArmorMasteries(archive)
 	out.EquipmentPartSets, out.EquipmentPartSetsKnown = extractEquipmentPartSets(archive)
 	if file := archive.files["etc/titlebook.etc"]; file != nil {
 		if tokens, valid := archive.definitionTokens(file.Data); valid {

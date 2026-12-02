@@ -27,6 +27,7 @@ type CharacterResourceDefinitions struct {
 	TitlebookCollection      []TitlebookCategoryResources `json:"titlebook_collection"`
 	Weapons                  []CharacterWeaponResources   `json:"weapons"`
 	SubweaponMasteries       []CharacterSubweaponMastery  `json:"subweapon_masteries,omitempty"`
+	ArmorMasteries           []CharacterArmorMastery      `json:"armor_masteries,omitempty"`
 	EquipmentPartSetsKnown   bool                         `json:"equipment_part_sets_known"`
 	EquipmentPartSets        []EquipmentPartSetResources  `json:"equipment_part_sets,omitempty"`
 }
@@ -44,6 +45,7 @@ type characterResourceDefinitionsSnapshot struct {
 	defaultEffects     []ResourceEffect
 	weapons            map[int][][4]float32
 	subweaponMasteries map[int]CharacterSubweaponMastery
+	armorMasteries     map[[2]int][]int32
 	collectionKnown    bool
 	collection         [4]TitlebookCategoryResources
 	partSetsKnown      bool
@@ -69,6 +71,9 @@ func SetCharacterResourceDefinitions(definitions *CharacterResourceDefinitions) 
 		return err
 	}
 	if err := snapshot.setSubweaponMasteries(definitions.SubweaponMasteries); err != nil {
+		return err
+	}
+	if err := snapshot.setArmorMasteries(definitions.ArmorMasteries); err != nil {
 		return err
 	}
 	if err := snapshot.setEquipmentPartSets(definitions); err != nil {

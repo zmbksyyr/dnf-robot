@@ -8,6 +8,49 @@ import (
 	"robot/internal/shared"
 )
 
+func TestArmorMasteryProjectionMatchesCapturedBankAndUsesEquipmentEligibility(t *testing.T) {
+	definitions := shared.CharacterResourceDefinitions{Version: 1, TitlebookDefaultKnown: true,
+		ArmorMasteries: []shared.CharacterArmorMastery{{Job: 0, Skill: 185, Static: []int32{10, 5, 0, 0, 0, 0, 0, 0, 0, 50, 100, 50, 0, 20, 200, 100}}}}
+	if err := shared.SetCharacterResourceDefinitions(&definitions); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = shared.SetCharacterResourceDefinitions(nil); shared.SetResourceEquipment(nil) })
+	r := &RobotVo{partySkillLoaded: true, characterLevel: characterLevelInfo{known: true, level: 20},
+		characterBaseInfo: characterBasicInfo{known: true, equipment: characterEquipmentInfo{known: true}}}
+	r.partySkillLevels[185] = 1
+	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[0:4], 5560)
+	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[4:8], 1400)
+	binary.LittleEndian.PutUint16(r.characterBaseInfo.stats[10:12], 420)
+	binary.LittleEndian.PutUint16(r.characterBaseInfo.stats[14:16], 860)
+	var items []shared.EquipmentCatalogItem
+	for i, upgrade := range []byte{15, 15, 12, 12, 12} {
+		slot, id := 12+i, 9000+i
+		record := make([]byte, 27)
+		record[0], record[9] = byte(slot), upgrade
+		binary.LittleEndian.PutUint32(record[1:5], uint32(id))
+		binary.LittleEndian.PutUint16(record[10:12], 1)
+		r.characterBaseInfo.equipment.slots[slot] = string(record)
+		res := &shared.EquipmentResources{}
+		if i == 0 {
+			res.MPRate = .05
+		}
+		items = append(items, shared.EquipmentCatalogItem{ID: id, Level: 20, Rarity: 2, SubType: 1, Durability: 20, Resources: res})
+	}
+	shared.SetResourceEquipment(items)
+	r.initializeCharacterResourcesUnsafe()
+	if p := r.characterResources; !p.armorMasteryKnown || p.definitionHP != 809 || p.definitionMP != 525 || p.hpObserved || p.mpObserved {
+		t.Fatalf("captured mastery projection=%+v", p)
+	}
+	// A broken coat contributes neither ordinary attributes nor mastery weight.
+	record := []byte(r.characterBaseInfo.equipment.slots[12])
+	binary.LittleEndian.PutUint16(record[10:12], 0)
+	r.characterBaseInfo.equipment.slots[12] = string(record)
+	r.initializeCharacterResourcesUnsafe()
+	if p := r.characterResources; p.definitionHP >= 809 || p.definitionMP >= 525 || p.hpObserved || p.mpObserved {
+		t.Fatalf("inactive armor retained mastery: %+v", p)
+	}
+}
+
 func TestEquipmentBankDoesNotSeedCurrentResourcesAndObservedPaymentSurvivesRooms(t *testing.T) {
 	info, ok := parseCharacterBasicInfo(mustPartyHex(t, capturedCharacterBaseInfo), 2)
 	if !ok {
