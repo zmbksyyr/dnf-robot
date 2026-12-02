@@ -31,6 +31,11 @@ func (archive *pvfArchive) definitionTokensWithLiteralWhitespace(data []byte, ke
 		token := pvfDefinitionToken{kind: data[i], value: int32(binary.LittleEndian.Uint32(data[i+1 : i+5]))}
 		if token.kind == 5 || token.kind == 7 {
 			token.spelling = archive.lookupString(int(token.value))
+			// An in-range empty literal is an authored list slot, not a missing
+			// string-table entry (notably monster attack-info lists).
+			if token.kind == 7 && token.value >= 0 && int(token.value) < len(archive.stringList) {
+				token.spelling = archive.stringList[token.value]
+			}
 			if token.kind != 7 || !keepWhitespace {
 				token.spelling = strings.TrimSpace(token.spelling)
 			}

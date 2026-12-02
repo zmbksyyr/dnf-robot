@@ -5,31 +5,41 @@ import (
 	"math"
 	"time"
 
+	foundationlog "robot/internal/foundation/log"
 	"robot/internal/shared"
 )
 
 type partyDungeonActor struct {
-	position         partyDungeonPosition
-	room             [2]byte
-	seenAt           time.Time
-	hp               int32
-	hpKnown          bool
-	mp               int32
-	mpKnown          bool
-	lastSkill        byte
-	skillLevel       byte
-	lastSkillAt      time.Time
-	controller       uint16
-	attackTarget     [4]byte
-	lastHitFrom      [4]byte
-	lastHitAt        time.Time
-	dead             bool
-	team             uint16
-	teamKnown        bool
-	objective        bool
-	lastDamageAt     time.Time
-	lastAttackAt     time.Time
-	incomingAttackAt time.Time
+	monster      *partyDungeonMonsterState
+	position     partyDungeonPosition
+	room         [2]byte
+	seenAt       time.Time
+	hp           int32
+	hpKnown      bool
+	mp           int32
+	mpKnown      bool
+	lastSkill    byte
+	skillLevel   byte
+	lastSkillAt  time.Time
+	controller   uint16
+	attackTarget [4]byte
+	lastHitFrom  [4]byte
+	lastHitAt    time.Time
+	dead         bool
+	team         uint16
+	teamKnown    bool
+	objective    bool
+	lastDamageAt time.Time
+	lastAttackAt time.Time
+}
+
+type partyDungeonMonsterState struct {
+	roomMonster
+	definition      shared.MonsterDefinition
+	definitionKnown bool
+	state           byte
+	stateData       []byte
+	stateAt         time.Time
 }
 
 type partyDungeonWorld struct {
@@ -40,6 +50,22 @@ type partyDungeonWorld struct {
 	targetAttackAt time.Time
 	navigation     partyDungeonNavigation
 	objectives     []shared.DungeonObject
+}
+
+func (world *partyDungeonWorld) loadRoomMonsters(body []byte) int {
+	monsters := parseRoomMonsters(body)
+	for _, monster := range monsters {
+		if world.actors == nil {
+			world.actors = make(map[[4]byte]partyDungeonActor)
+		}
+		ref := [4]byte{0x11, 2}
+		binary.LittleEndian.PutUint16(ref[2:], monster.instID)
+		actor := world.actors[ref]
+		definition, known := shared.MonsterDefinitionForID(monster.mobIndex)
+		actor.monster = &partyDungeonMonsterState{roomMonster: monster, definition: definition, definitionKnown: known}
+		world.actors[ref] = actor
+	}
+	return len(monsters)
 }
 
 func partyDungeonPlayerReference(unique uint16) (ref [4]byte) {
@@ -178,8 +204,18 @@ func (world *partyDungeonWorld) observeActorEvent(command uint16, payload []byte
 	actor.seenAt = now
 	switch command {
 	case 5:
-		if partyDungeonMonster(ref) && payload[4] == 8 {
-			actor.incomingAttackAt = now
+		if len(payload) != 9+int(binary.LittleEndian.Uint16(payload[5:7])) {
+			return
+		}
+		if actor.monster != nil {
+			monster := actor.monster
+			monster.state, monster.stateAt = payload[4], now
+			monster.stateData = append(monster.stateData[:0], payload[7:len(payload)-2]...)
+			if partyDebugEnabled() && monster.state == 8 {
+				motion, known := monster.authoredAttackMotion()
+				foundationlog.Robotf("[PARTY_MONSTER_ATTACK] ref=%x definition=%d level=%d state_data=%x definition_known=%t animation=%s frames=%d authored_animation_known=%t\n",
+					ref, monster.mobIndex, monster.level, monster.stateData, monster.definitionKnown, motion.Animation, len(motion.Frames), known)
+			}
 		}
 	case 6:
 		actor.controller = binary.LittleEndian.Uint16(payload[4:])
@@ -228,6 +264,16 @@ func (world *partyDungeonWorld) observeActorEvent(command uint16, payload []byte
 		world.target = [4]byte{}
 		world.targetAttackAt = time.Time{}
 	}
+}
+
+// This resolves the ordinary state-8 request's authored input only. Scripts,
+// speed modifiers and native state transitions can change the runtime motion.
+func (monster *partyDungeonMonsterState) authoredAttackMotion() (shared.MonsterMotion, bool) {
+	if !monster.definitionKnown || monster.state != 8 || len(monster.stateData) != 1 || int(monster.stateData[0]) >= len(monster.definition.Motions) {
+		return shared.MonsterMotion{}, false
+	}
+	motion := monster.definition.Motions[monster.stateData[0]]
+	return motion, motion.Known
 }
 
 // HP is a signed native field: SET_HP may carry a negative death sentinel in

@@ -88,6 +88,7 @@ func TestPVFExportsCurrentInvalidatesOldSchemas(t *testing.T) {
 		pvfSkillStateExportName:        []byte(`[{"job": 1}]`),
 		pvfLevelExpExportName:          []byte(`[0,0,1000]`),
 		pvfDungeonObjectExportName:     []byte(`{"version":1,"objects":[]}`),
+		pvfMonsterExportName:           []byte(`{"version":1,"monsters":[]}`),
 		pvfItemInfoExportName:          []byte("iteminfo"),
 		pvfCharacterResourceExportName: []byte(`{"version":1,"titlebook_default_known":false}`),
 	}
@@ -350,6 +351,7 @@ func BenchmarkPVFExportsCurrentStreaming(b *testing.B) {
 		pvfSkillStateExportName:        []byte(`[{"job":1}]`),
 		pvfLevelExpExportName:          []byte(`[0,0,1000]`),
 		pvfDungeonObjectExportName:     []byte(`{"version":1,"objects":[]}`),
+		pvfMonsterExportName:           []byte(`{"version":1,"monsters":[]}`),
 		pvfItemInfoExportName:          []byte("iteminfo"),
 		pvfCharacterResourceExportName: []byte(`{"version":1,"titlebook_default_known":false}`),
 	}
@@ -381,6 +383,7 @@ func writeCurrentPVFExportFiles(t *testing.T, dir string) {
 		pvfSkillStateExportName:        []byte(`[{"job": 1, "skill_index": 1, "state": 1}]`),
 		pvfLevelExpExportName:          []byte(`[0,0,1000]`),
 		pvfDungeonObjectExportName:     []byte(`{"version":1,"objects":[]}`),
+		pvfMonsterExportName:           []byte(`{"version":1,"monsters":[]}`),
 		pvfItemInfoExportName:          []byte("iteminfo"),
 		pvfCharacterResourceExportName: []byte(`{"version":1,"titlebook_default_known":false}`),
 	}

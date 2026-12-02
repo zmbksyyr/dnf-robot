@@ -33,6 +33,7 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 			return
 		}
 		var mapID uint32
+		var roomBody []byte
 		if packet.typ == 29 {
 			body, ok := r.selectRoomLoadingBodyUnsafe(packet)
 			if !ok {
@@ -44,6 +45,7 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 			}
 			r.partyDungeonRoomAt = time.Now()
 			mapID, _ = roomMapID(body)
+			roomBody = body
 		} else {
 			r.partyDungeonRoomAt = time.Time{}
 		}
@@ -54,8 +56,9 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 			r.partyDungeonIdentity = r.selectDungeonDefinitionIdentityUnsafe(packet)
 		}
 		if packet.typ == 29 {
+			monsters := r.partyDungeonWorld.loadRoomMonsters(roomBody)
 			r.partyDungeonWorld.objectives = shared.DungeonObjectsForMap(mapID)
-			foundationlog.Robotf("[PARTY_DUNGEON_ROOM] uid=%d map=%d objectives=%d\n", r.UID, mapID, len(r.partyDungeonWorld.objectives))
+			foundationlog.Robotf("[PARTY_DUNGEON_ROOM] uid=%d map=%d objectives=%d monsters=%d\n", r.UID, mapID, len(r.partyDungeonWorld.objectives), monsters)
 		}
 		r.sendPartyFinishLoadingUnsafe(packet.typ)
 

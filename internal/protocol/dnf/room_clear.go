@@ -29,7 +29,8 @@ func (r *RobotVo) selectRoomLoadingBodyUnsafe(packet robotInboundPacket) ([]byte
 // roomMonster is one entry of the room information packet.
 type roomMonster struct {
 	instID   uint16
-	mobIndex uint16
+	mobIndex uint32
+	level    byte
 	champion bool
 }
 
@@ -60,10 +61,9 @@ func roomMapID(body []byte) (uint32, bool) {
 
 // parseRoomMonsters reads the monster table out of a room information body.
 //
-// The server writes a one-byte count and then sixteen bytes per monster: the
-// hell party group, the monster id, the instance id, the data index, the level,
-// the role, the champion flag and the map position. Only the instance id, the
-// data index and the champion flag matter here.
+// CBattle_Field::MakePacket(29), 0x8309368..0x8309442, writes each entry as
+// short/int/short/int/byte/byte/byte/byte. In particular the PVF data index is
+// four bytes; the following level is not part of that index.
 func validRoomMonsterTable(body []byte) bool {
 	return len(body) >= 13 && 13+int(body[12])*16 <= len(body)
 }
@@ -82,7 +82,8 @@ func parseRoomMonsters(body []byte) []roomMonster {
 		base := 13 + i*entrySize
 		monsters = append(monsters, roomMonster{
 			instID:   binary.LittleEndian.Uint16(body[base+6 : base+8]),
-			mobIndex: binary.LittleEndian.Uint16(body[base+8 : base+10]),
+			mobIndex: binary.LittleEndian.Uint32(body[base+8 : base+12]),
+			level:    body[base+12],
 			champion: body[base+14] != 0,
 		})
 	}

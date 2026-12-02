@@ -1,0 +1,65 @@
+package dnf
+
+import (
+	"encoding/binary"
+	"testing"
+	"time"
+
+	"robot/internal/shared"
+)
+
+func TestRoomMonsterIdentitySurvivesPeerStatesAndExpiresWithRoom(t *testing.T) {
+	shared.SetMonsterDefinitions([]shared.MonsterDefinition{{ID: 19, Motions: []shared.MonsterMotion{{Animation: "goblin/attack1.ani", Known: true}}}})
+	t.Cleanup(func() { shared.SetMonsterDefinitions(nil) })
+	r := &RobotVo{State: StateRun, Cipher: newPartyTestCipher(t), Conn: &captureSessionConn{}}
+	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, mustPartyHex(t, capturedRoomBody)))
+	first, second := [4]byte{0x11, 2, 0x2b, 0x55}, [4]byte{0x11, 2, 0x2c, 0x55}
+	actor := r.partyDungeonWorld.actors[first]
+	if actor.monster == nil || actor.monster.mobIndex != 19 || actor.monster.level != 1 || !actor.monster.definitionKnown || actor.position.known != 0 || actor.hpKnown {
+		t.Fatalf("room did not bind definition independently of motion/resources: %+v", actor)
+	}
+	if monster := r.partyDungeonWorld.actors[second].monster; monster == nil || monster.definitionKnown || monster.mobIndex != 20 {
+		t.Fatalf("missing catalog entry must retain identity: %+v", monster)
+	}
+	now := time.Now()
+	// Adapt the captured ordinary state-8/one-byte-index layout to this room's
+	// tutorial reference. Motion and resource updates must retain its identity.
+	r.partyDungeonWorld.observeActorEvent(5, mustPartyHex(t, "11022b550801000094ae"), now)
+	r.partyDungeonWorld.observeActorEvent(12, mustPartyHex(t, "11022b55320000006400000000000000"), now)
+	entry := partyDungeonMotion{entity: first, controller: first, modes: 0x555555}
+	body, _ := buildPartyDungeonMotion([]partyDungeonMotion{entry})
+	r.partyDungeonWorld.observe(body, now)
+	actor = r.partyDungeonWorld.actors[first]
+	motion, known := actor.monster.authoredAttackMotion()
+	if actor.monster.mobIndex != 19 || !actor.monster.stateAt.Equal(now) || !known || motion.Animation != "goblin/attack1.ani" || actor.position.known != 7 || !actor.hpKnown || actor.hp != 50 {
+		t.Fatalf("peer updates lost room definition or attack state: %+v", actor)
+	}
+	r.partyDungeonWorld.observeActorEvent(5, mustPartyHex(t, "11022b550000002ef7"), now.Add(time.Second))
+	if _, known := actor.monster.authoredAttackMotion(); known {
+		t.Fatal("nonattack state retained the previous attack motion")
+	}
+	next := mustPartyHex(t, capturedRoomBody)
+	binary.LittleEndian.PutUint32(next[13+8:], 70001)
+	next[13+12] = 73
+	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, next))
+	actor = r.partyDungeonWorld.actors[first]
+	if actor.monster.mobIndex != 70001 || actor.monster.level != 73 || actor.monster.definitionKnown || !actor.monster.stateAt.IsZero() || actor.position.known != 0 || actor.hpKnown {
+		t.Fatalf("reused room reference inherited previous definition/state: %+v", actor)
+	}
+	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, padPartyBlock(mustPartyHex(t, "000100ccc3e84900000000ff"))))
+	if len(r.partyDungeonWorld.actors) != 0 {
+		t.Fatal("cleared-room padding created monster definitions")
+	}
+}
+
+func TestMonsterCapturedStatePacketKeepsTokenAndUnknownIdentitySeparate(t *testing.T) {
+	now := time.Now()
+	world := partyDungeonWorld{}
+	// Original 2026-12-02 resourcehit-pair receive; no START_MAP identity has
+	// been supplied. The peer's monster state cannot establish its PVF index.
+	world.observe(mustPartyHex(t, "020500f3bb47f26f7cc502767f7e7eead0"), now)
+	ref := [4]byte{0x11, 2, 0xbb, 0x7c}
+	if world.actors[ref].monster != nil || world.actors[ref].hpKnown || world.actors[ref].mpKnown {
+		t.Fatal("peer state invented definition or resources")
+	}
+}

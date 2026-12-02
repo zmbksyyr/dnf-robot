@@ -1,6 +1,9 @@
 package dnf
 
-import "testing"
+import (
+	"encoding/binary"
+	"testing"
+)
 
 // The body below is a real room information packet captured from the start room
 // of the tutorial dungeon: two ordinary monsters whose instance ids are 0x552b
@@ -21,9 +24,22 @@ func TestParseRoomMonsters(t *testing.T) {
 		t.Fatalf("data indexes = %d %d, want 19 20", monsters[0].mobIndex, monsters[1].mobIndex)
 	}
 	for i, monster := range monsters {
+		if monster.level != 1 {
+			t.Fatalf("monster %d level = %d, want captured level 1", i, monster.level)
+		}
 		if monster.champion {
 			t.Fatalf("monster %d flagged as champion", i)
 		}
+	}
+}
+
+func TestRoomMonsterIndexHasFourBytesIndependentOfLevel(t *testing.T) {
+	body := mustPartyHex(t, capturedRoomBody)
+	binary.LittleEndian.PutUint32(body[13+8:], 0x12345678)
+	body[13+12] = 73
+	monster := parseRoomMonsters(body)[0]
+	if monster.mobIndex != 0x12345678 || monster.level != 73 {
+		t.Fatalf("32-bit definition or separate level lost: %+v", monster)
 	}
 }
 
