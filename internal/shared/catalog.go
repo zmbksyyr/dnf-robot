@@ -59,6 +59,12 @@ func ClientCompatibleEquipment(item EquipmentCatalogItem) bool {
 	return !item.ClientIncompatible
 }
 
+// Creature eggs retain the future pet's script stats, but the native client
+// does not equip their attribute bank until they have hatched.
+func (item EquipmentCatalogItem) IsCreatureEgg() bool {
+	return item.ItemType == 30 && item.SubType == 1
+}
+
 type MapCatalogItem struct {
 	Village        int            `json:"village"`
 	VillageName    string         `json:"village_name,omitempty"`

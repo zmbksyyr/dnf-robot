@@ -248,6 +248,18 @@ func TestSelectPetCanDisableArtifactsAndPets(t *testing.T) {
 	}
 }
 
+func TestSelectPetSkipsUnhatchedCreatureEgg(t *testing.T) {
+	items := []shared.EquipmentCatalogItem{{ID: 400990279, ItemType: 30, SubType: 1}, {ID: 400990436, ItemType: 30}}
+	config := robotconfig.RuntimeConfig{PetEnabled: true}
+	pet, _, ok := SelectPet(items, config, func(n int) int { return 0 })
+	if !ok || pet.ID != 400990436 {
+		t.Fatalf("selected egg instead of active pet: %+v, %t", pet, ok)
+	}
+	if _, _, ok := SelectPet(items[:1], config, func(n int) int { return 0 }); ok {
+		t.Fatal("egg-only catalog supplied an active pet")
+	}
+}
+
 func TestPetArtifactRenderableRejectsQuestMaterialFallback(t *testing.T) {
 	valid := shared.EquipmentCatalogItem{ID: 63524, ItemType: 31, Name: "artifact", Path: "equipment/creature/artifact_red/hand.equ", Icon: "Item/creature/artifact_red.img"}
 	invalid := valid

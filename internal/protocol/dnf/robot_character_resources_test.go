@@ -8,6 +8,26 @@ import (
 	"robot/internal/shared"
 )
 
+func TestCreatureEggDoesNotApplyFuturePetResourceBank(t *testing.T) {
+	shared.SetResourceEquipment([]shared.EquipmentCatalogItem{{ID: 400990279, ItemType: 30, SubType: 1,
+		Resources: &shared.EquipmentResources{Vitality: 20, Spirit: 20, MPRate: .02}}})
+	t.Cleanup(func() { shared.SetResourceEquipment(nil) })
+	r := &RobotVo{partySkillLoaded: true, characterLevel: characterLevelInfo{known: true, level: 20},
+		characterBaseInfo: characterBasicInfo{known: true, equipment: characterEquipmentInfo{known: true}}}
+	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[0:4], 12020)
+	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[4:8], 5610)
+	binary.LittleEndian.PutUint16(r.characterBaseInfo.stats[10:12], 930)
+	binary.LittleEndian.PutUint16(r.characterBaseInfo.stats[14:16], 1070)
+	record := make([]byte, 31)
+	record[0] = 22
+	binary.LittleEndian.PutUint32(record[1:5], 400990279)
+	r.characterBaseInfo.equipment.slots[22] = string(record)
+	r.initializeCharacterResourcesUnsafe()
+	if p := r.characterResources; !p.equipmentComplete || p.vitality != 93 || p.spirit != 107 || p.mpRate != 1 || p.hpObserved || p.mpObserved {
+		t.Fatalf("unhatched pet changed native resource bank: %+v", p)
+	}
+}
+
 func TestArmorMasteryProjectionMatchesCapturedBankAndUsesEquipmentEligibility(t *testing.T) {
 	definitions := shared.CharacterResourceDefinitions{Version: 1, TitlebookDefaultKnown: true,
 		ArmorMasteries: []shared.CharacterArmorMastery{{Job: 0, Skill: 185, Static: []int32{10, 5, 0, 0, 0, 0, 0, 0, 0, 50, 100, 50, 0, 20, 200, 100}}}}

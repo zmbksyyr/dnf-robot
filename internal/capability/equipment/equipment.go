@@ -325,7 +325,9 @@ func SelectPet(items []shared.EquipmentCatalogItem, rc robotconfig.RuntimeConfig
 		}
 		switch item.ItemType {
 		case 30:
-			creatures = append(creatures, item)
+			if !item.IsCreatureEgg() {
+				creatures = append(creatures, item)
+			}
 		case 31, 32, 33:
 			if rc.PetArtifactEnabled {
 				if _, ok := allowed[item.ItemType]; ok && PetArtifactRenderable(item) {

@@ -100,6 +100,9 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		if item.Level > int(r.characterLevel.level) {
 			continue
 		}
+		if item.IsCreatureEgg() {
+			continue
+		}
 		if item.CharacterItemCheck {
 			// Native 0x78f44d rejects an enabled check with an empty active
 			// replacement list. USERINFO does not include that runtime list.
