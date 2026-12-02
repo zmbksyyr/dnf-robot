@@ -41,10 +41,7 @@ func extractCharacterResources(archive *pvfArchive) shared.CharacterResourceDefi
 			out.TitlebookCollection, out.TitlebookCollectionKnown = parseTitlebookCollectionResources(tokens)
 		}
 	}
-	for job, path := range []string{
-		"swordman/swordman", "fighter/fighter", "gunner/gunner", "mage/mage", "priest/priest",
-		"gunner/atgunner", "thief/thief", "fighter/atfighter", "mage/atmage", "swordman/demonicswordman", "mage/creatormage",
-	} {
+	for job, path := range characterJobPaths {
 		file := archive.files["character/"+path+".chr"]
 		if file == nil {
 			continue

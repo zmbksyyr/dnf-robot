@@ -86,7 +86,7 @@ func extractMonsters(archive *pvfArchive) []shared.MonsterDefinition {
 					}
 					motion := shared.MonsterMotion{Animation: relative}
 					if animation := archive.files[relative]; animation != nil {
-						motion.Frames, motion.Loop, motion.Known = parseMonsterAnimation(animation.Data)
+						motion.Frames, motion.Loop, motion.Known = parseAnimation(animation.Data)
 					}
 					definition.Motions = append(definition.Motions, motion)
 				}
@@ -97,11 +97,12 @@ func extractMonsters(archive *pvfArchive) []shared.MonsterDefinition {
 	return definitions
 }
 
-// ANI starts with frame/image counts, length-prefixed image names and a loop
-// word. Each frame has typed collision records, an image reference/offset and
+// ANI starts with frame/image counts, length-prefixed image names and typed
+// animation properties (property 0 is the loop byte). Each frame has typed
+// collision records, an image reference/offset and
 // typed properties. Only the delay-only form is resolved here; other properties
 // require their native semantics before they can supply collision timing.
-func parseMonsterAnimation(data []byte) ([]shared.AnimationFrame, int, bool) {
+func parseAnimation(data []byte) ([]shared.AnimationFrame, int, bool) {
 	if len(data) < 6 {
 		return nil, 0, false
 	}
@@ -122,8 +123,16 @@ func parseMonsterAnimation(data []byte) ([]shared.AnimationFrame, int, bool) {
 	if at+2 > len(data) || count == 0 {
 		return nil, 0, false
 	}
-	loop := int(binary.LittleEndian.Uint16(data[at:]))
+	properties := int(binary.LittleEndian.Uint16(data[at:]))
 	at += 2
+	loop := 0
+	for i := 0; i < properties; i++ {
+		if at+3 > len(data) || binary.LittleEndian.Uint16(data[at:]) != 0 {
+			return nil, 0, false
+		}
+		loop = int(data[at+2])
+		at += 3
+	}
 	var frames []shared.AnimationFrame
 	for i := 0; i < count; i++ {
 		if at+2 > len(data) {
@@ -162,8 +171,7 @@ func parseMonsterAnimation(data []byte) ([]shared.AnimationFrame, int, bool) {
 		at += 6
 		frames = append(frames, frame)
 	}
-	if at != len(data) {
-		return nil, loop, false
-	}
+	// Native 0x109fe29 stops after the declared frames. Some player resources
+	// retain padding after the last frame; it is not another frame/property.
 	return frames, loop, true
 }

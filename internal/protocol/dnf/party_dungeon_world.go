@@ -10,27 +10,30 @@ import (
 )
 
 type partyDungeonActor struct {
-	monster      *partyDungeonMonsterState
-	position     partyDungeonPosition
-	room         [2]byte
-	seenAt       time.Time
-	hp           int32
-	hpKnown      bool
-	mp           int32
-	mpKnown      bool
-	lastSkill    byte
-	skillLevel   byte
-	lastSkillAt  time.Time
-	controller   uint16
-	attackTarget [4]byte
-	lastHitFrom  [4]byte
-	lastHitAt    time.Time
-	dead         bool
-	team         uint16
-	teamKnown    bool
-	objective    bool
-	lastDamageAt time.Time
-	lastAttackAt time.Time
+	monster        *partyDungeonMonsterState
+	position       partyDungeonPosition
+	direction      byte
+	directionKnown bool
+	standing       bool
+	room           [2]byte
+	seenAt         time.Time
+	hp             int32
+	hpKnown        bool
+	mp             int32
+	mpKnown        bool
+	lastSkill      byte
+	skillLevel     byte
+	lastSkillAt    time.Time
+	controller     uint16
+	attackTarget   [4]byte
+	lastHitFrom    [4]byte
+	lastHitAt      time.Time
+	dead           bool
+	team           uint16
+	teamKnown      bool
+	objective      bool
+	lastDamageAt   time.Time
+	lastAttackAt   time.Time
 }
 
 type partyDungeonMonsterState struct {
@@ -45,6 +48,7 @@ type partyDungeonMonsterState struct {
 
 type partyDungeonWorld struct {
 	actors         map[[4]byte]partyDungeonActor
+	contacts       []partyMonsterContact
 	entryFrom      [2]byte
 	entryFromKnown bool
 	target         [4]byte
@@ -151,7 +155,12 @@ func (world *partyDungeonWorld) observe(body []byte, now time.Time) {
 				// delta from another room cannot inherit this room's coordinates.
 				actor.position = partyDungeonPosition{}
 			}
-			actor.position = actor.position.apply(entry)
+			position := actor.position.apply(entry)
+			if actor.position != position {
+				actor.standing = false
+			}
+			actor.position = position
+			actor.direction, actor.directionKnown = (entry.flags[2]>>5)&1, true
 			actor.room = room
 			actor.objective = actor.objective || partyDungeonMapObject(entry.entity) && world.mapObjective(actor.position)
 			actor.seenAt = now
@@ -208,6 +217,7 @@ func (world *partyDungeonWorld) observeActorEvent(command uint16, payload []byte
 		if len(payload) != 9+int(binary.LittleEndian.Uint16(payload[5:7])) {
 			return
 		}
+		actor.standing = payload[4] == 0
 		if actor.monster != nil {
 			monster := actor.monster
 			monster.state, monster.stateAt = payload[4], now

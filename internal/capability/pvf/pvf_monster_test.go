@@ -18,7 +18,7 @@ func TestMonsterAnimationReadsCapturedFramesAndBoxes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frames, loop, known := parseMonsterAnimation(data)
+	frames, loop, known := parseAnimation(data)
 	if !known || loop != 0 || len(frames) != 5 {
 		t.Fatalf("captured animation unresolved: loop=%d known=%t frames=%d", loop, known, len(frames))
 	}
@@ -39,7 +39,7 @@ func TestMonsterAnimationReadsCapturedFramesAndBoxes(t *testing.T) {
 	unsupported := append([]byte(nil), data...)
 	unsupported[len(unsupported)-6] = 99
 	for _, invalid := range [][]byte{data[:len(data)-1], unsupported} {
-		if frames, _, known := parseMonsterAnimation(invalid); known || frames != nil {
+		if frames, _, known := parseAnimation(invalid); known || frames != nil {
 			t.Fatal("incomplete animation published as known")
 		}
 	}

@@ -29,8 +29,8 @@ type pvfManifest struct {
 	Runtime           interface{} `json:"runtime,omitempty"`
 }
 
-// Version 40 publishes monster definitions and authored attack animations.
-const pvfExportVersion = 40
+// Version 41 corrects ANI header properties and publishes player idle geometry.
+const pvfExportVersion = 41
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16
@@ -77,6 +77,7 @@ func ensureExports(dfGameR, pvfDir, tempDir string) error {
 	shared.SetResourceEquipment(nil)
 	_ = shared.SetCharacterResourceDefinitions(nil)
 	shared.SetMonsterDefinitions(nil)
+	shared.SetCharacterAnimations(nil)
 	if pvfDir == "" {
 		return nil
 	}
@@ -88,6 +89,7 @@ func ensureExports(dfGameR, pvfDir, tempDir string) error {
 	levelExpPath := filepath.Join(pvfDir, pvfLevelExpExportName)
 	dungeonObjectPath := filepath.Join(pvfDir, pvfDungeonObjectExportName)
 	monsterPath := filepath.Join(pvfDir, pvfMonsterExportName)
+	characterAnimationPath := filepath.Join(pvfDir, pvfCharacterAnimationExportName)
 	characterResourcePath := filepath.Join(pvfDir, pvfCharacterResourceExportName)
 	if dfGameR == "" {
 		_ = loadInventoryItemKinds(pvfDir)
@@ -96,6 +98,7 @@ func ensureExports(dfGameR, pvfDir, tempDir string) error {
 		_ = loadLevelExpCatalog(levelExpPath)
 		_ = loadDungeonObjectCatalog(dungeonObjectPath)
 		_ = loadMonsterCatalog(monsterPath)
+		_ = loadCharacterAnimationCatalog(characterAnimationPath)
 		_ = loadCharacterResourceCatalog(characterResourcePath)
 		return nil
 	}
@@ -108,6 +111,7 @@ func ensureExports(dfGameR, pvfDir, tempDir string) error {
 		_ = loadLevelExpCatalog(levelExpPath)
 		_ = loadDungeonObjectCatalog(dungeonObjectPath)
 		_ = loadMonsterCatalog(monsterPath)
+		_ = loadCharacterAnimationCatalog(characterAnimationPath)
 		_ = loadCharacterResourceCatalog(characterResourcePath)
 		return nil
 	}
@@ -117,7 +121,7 @@ func ensureExports(dfGameR, pvfDir, tempDir string) error {
 		return err
 	}
 	if pvfExportsCurrent(manifestPath, manifest, pvfDir) {
-		if err := loadSkillStateCatalog(skillCatalogPath); err == nil && loadSkillLearningCatalog(learningCatalogPath) == nil && loadLevelExpCatalog(levelExpPath) == nil && loadDungeonObjectCatalog(dungeonObjectPath) == nil && loadMonsterCatalog(monsterPath) == nil && loadInventoryItemKinds(pvfDir) == nil && loadCharacterResourceCatalog(characterResourcePath) == nil {
+		if err := loadSkillStateCatalog(skillCatalogPath); err == nil && loadSkillLearningCatalog(learningCatalogPath) == nil && loadLevelExpCatalog(levelExpPath) == nil && loadDungeonObjectCatalog(dungeonObjectPath) == nil && loadMonsterCatalog(monsterPath) == nil && loadCharacterAnimationCatalog(characterAnimationPath) == nil && loadInventoryItemKinds(pvfDir) == nil && loadCharacterResourceCatalog(characterResourcePath) == nil {
 			return nil
 		}
 	}
@@ -154,6 +158,9 @@ func ensureExports(dfGameR, pvfDir, tempDir string) error {
 	if err := WriteJSON(filepath.Join(stageDir, pvfMonsterExportName), monsterCatalog{Version: 1, Monsters: extractMonsters(archive)}); err != nil {
 		return err
 	}
+	if err := WriteJSON(filepath.Join(stageDir, pvfCharacterAnimationExportName), characterAnimationCatalog{Version: 1, Characters: extractCharacterAnimations(archive)}); err != nil {
+		return err
+	}
 	if err := WriteJSON(filepath.Join(stageDir, pvfCharacterResourceExportName), extractCharacterResources(archive)); err != nil {
 		return err
 	}
@@ -187,6 +194,9 @@ func ensureExports(dfGameR, pvfDir, tempDir string) error {
 	}
 	if err := loadMonsterCatalog(monsterPath); err != nil {
 		return fmt.Errorf("load published PVF monsters: %w", err)
+	}
+	if err := loadCharacterAnimationCatalog(characterAnimationPath); err != nil {
+		return fmt.Errorf("load published PVF character animations: %w", err)
 	}
 	if err := loadInventoryItemKinds(pvfDir); err != nil {
 		return fmt.Errorf("load published PVF inventory item identities: %w", err)
@@ -309,13 +319,13 @@ func pvfExportsCurrent(manifestPath string, want pvfManifest, configDir string) 
 	}
 
 	markerScratch := make([]byte, pvfMarkerScanChunk+pvfMarkerScanOverlap)
-	for _, name := range []string{pvfEquipmentExportName, pvfStackableExportName, pvfMapExportName, pvfSkillStateExportName, pvfLevelExpExportName, pvfDungeonObjectExportName, pvfMonsterExportName, pvfCharacterResourceExportName, pvfItemInfoExportName} {
+	for _, name := range []string{pvfEquipmentExportName, pvfStackableExportName, pvfMapExportName, pvfSkillStateExportName, pvfLevelExpExportName, pvfDungeonObjectExportName, pvfMonsterExportName, pvfCharacterAnimationExportName, pvfCharacterResourceExportName, pvfItemInfoExportName} {
 		path := filepath.Join(configDir, name)
 		stat, err := os.Stat(path)
 		if err != nil || stat.Size() <= 5 {
 			return false
 		}
-		if name == pvfItemInfoExportName || name == pvfSkillStateExportName || name == pvfLevelExpExportName || name == pvfDungeonObjectExportName || name == pvfMonsterExportName || name == pvfCharacterResourceExportName {
+		if name == pvfItemInfoExportName || name == pvfSkillStateExportName || name == pvfLevelExpExportName || name == pvfDungeonObjectExportName || name == pvfMonsterExportName || name == pvfCharacterAnimationExportName || name == pvfCharacterResourceExportName {
 			continue
 		}
 		var required [][]byte

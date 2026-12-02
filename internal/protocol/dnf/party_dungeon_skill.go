@@ -158,6 +158,11 @@ func (r *RobotVo) flushPartyDungeonSkillUnsafe(conn *net.UDPConn, now time.Time)
 	}
 	self := partyDungeonPlayerReference(r.partySelfPeer.uniqueID)
 	r.partyDungeonWorld.advanceMonsterAnimations(now)
+	if r.partySkillLoaded {
+		r.partyDungeonWorld.updateMonsterContacts(self, r.partySkillJob, now)
+	} else {
+		r.partyDungeonWorld.contacts = r.partyDungeonWorld.contacts[:0]
+	}
 	if actor, ok := r.partyDungeonWorld.actors[self]; ok && actor.dead {
 		// A death notification can arrive while a cast recovery or projectile is
 		// queued. Do not emit a post-death recovery/state frame or let an old
@@ -418,6 +423,10 @@ func (r *RobotVo) sendPartySkillRecordsUnsafe(conn *net.UDPConn, now time.Time, 
 	if useSkill != nil {
 		r.recordPartyDungeonBodyUnsafe(peer.accID, "TX", useSkill)
 	}
+	if reason == "CAST" {
+		r.partyDungeonWorld.observe(records[0], now)
+	}
+	r.partyDungeonWorld.observe(body, now)
 	r.recordPartyDungeonBodyUnsafe(peer.accID, "TX", body)
 	return true
 }

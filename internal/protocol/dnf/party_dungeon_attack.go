@@ -100,6 +100,8 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 	if _, err := r.sendPartyReliableUnsafe(conn, peer, r.partyDungeonFlags, [][]byte{face, attack}, "skill-cast", now); err != nil {
 		return false
 	}
+	r.partyDungeonWorld.observe(face, now)
+	r.partyDungeonWorld.observe(attack, now)
 	if r.partySkillJob == 8 {
 		r.queuePartyMageProjectileUnsafe(now, step, position, target)
 	}
