@@ -46,11 +46,13 @@ type partyDungeonMonsterState struct {
 	stateData       []byte
 	stateAt         time.Time
 	animation       partyMonsterAnimation
+	simulatedHitAt  time.Time
 }
 
 type partyDungeonWorld struct {
 	actors         map[[4]byte]partyDungeonActor
 	contacts       []partyMonsterContact
+	hitRecoverAt   time.Time
 	entryFrom      [2]byte
 	entryFromKnown bool
 	target         [4]byte

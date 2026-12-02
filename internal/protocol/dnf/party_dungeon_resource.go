@@ -33,7 +33,7 @@ func (r *RobotVo) sendPartySkillCastUnsafe(conn *net.UDPConn, now time.Time, can
 	previousMP := actor.mp
 	var use []byte
 	var paidMP int32
-	cost, known := r.partySkillMPCostUnsafe(candidate)
+	cost, known := r.partySkillPaymentCostUnsafe(candidate)
 	if !known || r.characterBaseInfo.known && !actor.mpKnown && cost > 0 {
 		return false
 	}
@@ -87,9 +87,8 @@ func (r *RobotVo) flushPartyResourcesUnsafe(conn *net.UDPConn, now time.Time) {
 		return
 	}
 	r.seedPartyResourcesUnsafe()
-	// Synchronize established local state: supported native login initialization,
-	// received resource packets and committed skill payments. No timer refills it.
-	if !pool.syncPending || (!pool.hpObserved && !pool.mpObserved && !pool.loginInitialized) {
+	// Current values include local simulation, peer updates and committed costs.
+	if !pool.syncPending || (!pool.hpObserved && !pool.mpObserved && !pool.loginInitialized && !pool.simulationInitialized) {
 		return
 	}
 	peer := r.partyPeerForSlotUnsafe(0)
@@ -97,10 +96,10 @@ func (r *RobotVo) flushPartyResourcesUnsafe(conn *net.UDPConn, now time.Time) {
 		return
 	}
 	var records [][]byte
-	if pool.hpObserved || pool.loginInitialized {
+	if pool.hpObserved || pool.loginInitialized || pool.simulationInitialized {
 		records = append(records, buildPartyResourceBody(12, r.partySelfPeer.uniqueID, pool.hp))
 	}
-	if pool.mpObserved || pool.loginInitialized {
+	if pool.mpObserved || pool.loginInitialized || pool.simulationInitialized {
 		records = append(records, buildPartyResourceBody(13, r.partySelfPeer.uniqueID, pool.mp))
 	}
 	if _, err := r.sendPartyReliableUnsafe(conn, peer, r.partyDungeonFlags, records, "resources", now); err != nil {

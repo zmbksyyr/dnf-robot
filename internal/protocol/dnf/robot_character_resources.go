@@ -28,6 +28,7 @@ type characterResourcePool struct {
 	hpObserved                  bool
 	mpObserved                  bool
 	loginInitialized            bool
+	simulationInitialized       bool
 	maxHP, maxMP                int32
 	vitality, spirit            int32
 	hpRate, mpRate              float32
@@ -380,6 +381,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 
 func (r *RobotVo) seedPartyResourcesUnsafe() {
 	r.initializeCharacterResourcesUnsafe()
+	r.initializeSimulatedResourcesUnsafe()
 	if r.partySelfPeer.uniqueID == 0 {
 		return
 	}
@@ -388,10 +390,11 @@ func (r *RobotVo) seedPartyResourcesUnsafe() {
 	}
 	ref := partyDungeonPlayerReference(r.partySelfPeer.uniqueID)
 	actor := r.partyDungeonWorld.actors[ref]
-	if !actor.hpKnown && (r.characterResources.hpObserved || r.characterResources.loginInitialized) {
+	if !actor.hpKnown && (r.characterResources.hpObserved || r.characterResources.loginInitialized || r.characterResources.simulationInitialized) {
 		actor.hp, actor.hpKnown = r.characterResources.hp, true
+		actor.dead = actor.hp <= 0
 	}
-	if !actor.mpKnown && (r.characterResources.mpObserved || r.characterResources.loginInitialized) {
+	if !actor.mpKnown && (r.characterResources.mpObserved || r.characterResources.loginInitialized || r.characterResources.simulationInitialized) {
 		actor.mp, actor.mpKnown = r.characterResources.mp, true
 	}
 	r.partyDungeonWorld.actors[ref] = actor

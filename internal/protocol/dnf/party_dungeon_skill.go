@@ -176,6 +176,9 @@ func (r *RobotVo) flushPartyDungeonSkillUnsafe(conn *net.UDPConn, now time.Time)
 		r.partySkillRecoverAt = time.Time{}
 		return
 	}
+	if now.Before(r.partyDungeonWorld.hitRecoverAt) {
+		return
+	}
 	if r.partyDungeonLastAt.IsZero() {
 		r.partySkillNextAt = time.Time{}
 		r.partySkillRecoverAt = time.Time{}
@@ -319,7 +322,7 @@ func (c partySkillCandidate) cooldownAtLevel() time.Duration {
 }
 
 func (r *RobotVo) canUsePartySkillMPUnsafe(candidate partySkillCandidate, actor partyDungeonActor) bool {
-	cost, known := r.partySkillMPCostUnsafe(candidate)
+	cost, known := r.partySkillPaymentCostUnsafe(candidate)
 	return known && !(r.characterBaseInfo.known && !actor.mpKnown && cost > 0) && (!actor.mpKnown || actor.mp >= cost)
 }
 

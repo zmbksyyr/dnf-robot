@@ -145,7 +145,7 @@ func TestLoginLoadsResourceProfileWithoutDungeonAndAcceptsLaterUserInfo(t *testi
 	}
 }
 
-func TestEquipmentBankDoesNotSeedCurrentResourcesAndObservedPaymentSurvivesRooms(t *testing.T) {
+func TestSimulationUsesBaseResourcesAndObservedPaymentSurvivesRooms(t *testing.T) {
 	info, ok := parseCharacterBasicInfo(mustPartyHex(t, capturedCharacterBaseInfo), 2)
 	if !ok {
 		t.Fatal("captured login")
@@ -161,11 +161,10 @@ func TestEquipmentBankDoesNotSeedCurrentResourcesAndObservedPaymentSurvivesRooms
 	t.Cleanup(func() { shared.SetResourceEquipment(nil) })
 	r.seedPartyResourcesUnsafe()
 	actor := r.partyDungeonWorld.actors[self]
-	if actor.mpKnown || actor.hpKnown || r.characterResources.equipmentMP != 142 {
-		t.Fatalf("equipment bank became current resources: actor=%+v pool=%+v", actor, r.characterResources)
+	if !actor.mpKnown || !actor.hpKnown || actor.mp != 140 || actor.hp != 180 || r.characterResources.equipmentMP != 142 || !r.characterResources.simulationInitialized {
+		t.Fatalf("base simulation did not initialize independently of the incomplete equipment bank: actor=%+v", actor)
 	}
-	// A captured resource notification, rather than the incomplete equipment
-	// bank, establishes the current MP from which payment can proceed.
+	// Received values replace the initial simulation and feed later payments.
 	r.partyDungeonWorld.observe(buildPartyResourceBody(13, r.partySelfPeer.uniqueID, 639), now)
 	r.rememberPartyResourcesUnsafe()
 	sender, _ := comboTestTransport(t, r)
@@ -185,12 +184,12 @@ func TestEquipmentBankDoesNotSeedCurrentResourcesAndObservedPaymentSurvivesRooms
 	if r.partyDungeonWorld.actors[self].mp != 633 {
 		t.Fatal("dungeon reentry restored spent MP")
 	}
-	// A new login needs a fresh observation, not the previous session's MP.
+	// A new login starts a fresh simulation, without the previous session's MP.
 	r.characterResources = characterResourcePool{}
 	r.partyDungeonWorld = partyDungeonWorld{}
 	r.seedPartyResourcesUnsafe()
-	if r.partyDungeonWorld.actors[self].mpKnown {
-		t.Fatal("new login retained or invented current MP")
+	if r.partyDungeonWorld.actors[self].mp != 140 {
+		t.Fatal("new login retained the previous session's MP")
 	}
 }
 
