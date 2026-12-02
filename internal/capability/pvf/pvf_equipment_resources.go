@@ -60,6 +60,12 @@ func equipmentResources(body string) *shared.EquipmentResources {
 		}
 		if len(stack) == 0 {
 			resourceStat(&base, token.text, tokens[i+1])
+			switch token.text {
+			case "[physical attack]":
+				out.Strength += int(tokens[i+1].value)
+			case "[magical attack]":
+				out.Intelligence += int(tokens[i+1].value)
+			}
 		} else if len(stack) == 1 && setIndex >= 0 {
 			var stat shared.ResourceStats
 			resourceStat(&stat, token.text, tokens[i+1])
@@ -70,8 +76,38 @@ func equipmentResources(body string) *shared.EquipmentResources {
 			set.Spirit += stat.Spirit
 		}
 	}
+	for _, token := range tokens {
+		if token.text == "[no random]" {
+			out.NoRandom = true
+		}
+	}
 	out.HP, out.MP, out.Vitality, out.Spirit = base.HP, base.MP, base.Vitality, base.Spirit
 	out.HPRate, out.MPRate = base.HPRate, base.MPRate
+	return out
+}
+
+// Native 0x1310810 reads 34 integers per row: item ID followed by 33 old
+// attributes. Nonzero old values select the first randomization pass; the
+// current script still supplies the value being randomized.
+func equipmentOldStatPrefixes(a *pvfArchive) map[int]uint8 {
+	out := make(map[int]uint8)
+	file := a.files["equipment/oldequipmentstatinfolist.dat"]
+	if file == nil {
+		return out
+	}
+	tokens, valid := a.definitionTokens(file.Data)
+	if !valid || len(tokens)%34 != 0 {
+		return out
+	}
+	for at := 0; at < len(tokens); at += 34 {
+		var mask uint8
+		for index := 0; index < 6; index++ {
+			if tokens[at+1+index].value != 0 {
+				mask |= 1 << index
+			}
+		}
+		out[int(tokens[at].value)] = mask
+	}
 	return out
 }
 

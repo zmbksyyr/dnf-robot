@@ -163,7 +163,12 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		res := item.Resources
 		pool.equipmentSkillMP[slot] = res.SkillMP
 		pool.equipmentSkillMPUnknown = pool.equipmentSkillMPUnknown || res.SkillMPUnknown
-		add(shared.ResourceStats{HP: res.HP, MP: res.MP, Vitality: res.Vitality, Spirit: res.Spirit, HPRate: res.HPRate, MPRate: res.MPRate})
+		stat, known := item.InstanceResourceStats(info.equipment.nativeAttributeSeed(slot))
+		if !known {
+			foundationlog.Robotf("[CHARACTER_RESOURCE_SKIP] uid=%d cid=%d reason=equipment_late_resource_roll_unknown slot=%d item=%d\n", r.UID, r.CID, slot, id)
+			return
+		}
+		add(stat)
 		if slot < 10 && len(res.Options) > 0 {
 			// Avatars use the enchant DWORD for their one-based selected
 			// ability. A malformed record cannot be treated as option zero.

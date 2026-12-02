@@ -294,6 +294,10 @@ func creatureArtifactCategory(category string) (string, int, bool) {
 
 func extractItemList(a *pvfArchive, listPath, prefix string, stackable bool) []shared.EquipmentCatalogItem {
 	var out []shared.EquipmentCatalogItem
+	var oldPrefixes map[int]uint8
+	if !stackable {
+		oldPrefixes = equipmentOldStatPrefixes(a)
+	}
 	itemSetInfo := make(map[int]pvfItemSetInfo)
 	for _, entry := range parsePVFList(a.text(listPath)) {
 		exts := []string{".equ"}
@@ -397,6 +401,10 @@ func extractItemList(a *pvfArchive, listPath, prefix string, stackable bool) []s
 		if !stackable {
 			applyEquipmentPathJob(&item, pathJob)
 			item.Resources = equipmentResources(body)
+			if mask, ok := oldPrefixes[item.ID]; ok {
+				item.Resources.OldStats = true
+				item.Resources.OldRandomMask = mask
+			}
 			if file := a.files[itemPath]; file != nil {
 				tokens, valid := a.definitionTokens(file.Data)
 				item.PartSetIndices, item.PartSetIndicesKnown = equipmentPartSetIndices(tokens)

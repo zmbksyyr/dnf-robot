@@ -8,15 +8,21 @@ import (
 // EquipmentResources retains the resource fields used by character login and
 // skill payment. Values use the equipment script's units.
 type EquipmentResources struct {
-	HP       int                    `json:"hp,omitempty"`
-	MP       int                    `json:"mp,omitempty"`
-	Vitality int                    `json:"vitality,omitempty"`
-	Spirit   int                    `json:"spirit,omitempty"`
-	HPRate   float32                `json:"hp_rate,omitempty"`
-	MPRate   float32                `json:"mp_rate,omitempty"`
-	Options  []ResourceStats        `json:"options,omitempty"`
-	Sets     []EquipmentResourceSet `json:"sets,omitempty"`
-	SkillMP  []EquipmentSkillMP     `json:"skill_mp,omitempty"`
+	HP       int `json:"hp,omitempty"`
+	MP       int `json:"mp,omitempty"`
+	Vitality int `json:"vitality,omitempty"`
+	Spirit   int `json:"spirit,omitempty"`
+	// These preceding primary stats consume the same instance RNG stream.
+	Strength      int                    `json:"strength,omitempty"`
+	Intelligence  int                    `json:"intelligence,omitempty"`
+	NoRandom      bool                   `json:"no_random,omitempty"`
+	OldStats      bool                   `json:"old_stats,omitempty"`
+	OldRandomMask uint8                  `json:"old_random_mask,omitempty"`
+	HPRate        float32                `json:"hp_rate,omitempty"`
+	MPRate        float32                `json:"mp_rate,omitempty"`
+	Options       []ResourceStats        `json:"options,omitempty"`
+	Sets          []EquipmentResourceSet `json:"sets,omitempty"`
+	SkillMP       []EquipmentSkillMP     `json:"skill_mp,omitempty"`
 	// Conditional/set skill-data entries need inputs not carried by USERINFO.
 	// Do not silently treat an unresolved MP entry as zero.
 	SkillMPUnknown bool `json:"skill_mp_unknown,omitempty"`

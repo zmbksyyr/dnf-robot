@@ -56,7 +56,8 @@ func TestEquipmentSkillRequirementRefreshesWeaponStatsAndPartSetPayment(t *testi
 		cost, known := r.partySkillMPCostUnsafe(candidate)
 		wantMP, wantWeapon, wantCost := int32(140), 0, int32(100)
 		if level > 0 {
-			wantMP, wantWeapon, wantCost = 200, 3, 80
+			// This fixture's seed zero gives quality 4: MP 60 becomes 66.
+			wantMP, wantWeapon, wantCost = 206, 3, 80
 		}
 		pool := r.characterResources
 		if !known || cost != wantCost || !pool.equipmentComplete || pool.equipmentMP != wantMP || pool.weaponType != wantWeapon {

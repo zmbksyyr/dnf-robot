@@ -21,6 +21,12 @@ func (info characterEquipmentInfo) itemID(slot int) uint32 {
 	return binary.LittleEndian.Uint32([]byte(info.slots[slot][1:5]))
 }
 
+// Ordinary equipment's DWORD is the persistent attribute seed. Avatar records
+// use this position for a remaining date and do not enter the ordinary rolls.
+func (info characterEquipmentInfo) nativeAttributeSeed(slot int) uint32 {
+	return binary.LittleEndian.Uint32([]byte(info.slots[slot][5:9]))
+}
+
 // nativeUpgradeValue reads the instance term used by native 0x7888c0. USERINFO
 // 0x7523c0 passes the attribute byte to 0x66a750, which stores only its low five
 // bits in state+0xc. The high bits and the record's separate-upgrade byte have
@@ -79,7 +85,7 @@ func parseCharacterEquipmentInfo(body []byte) (characterEquipmentInfo, int, bool
 	}
 	for i := 0; i < int(body[1]); i++ {
 		start := pos
-		// slot, item ID, instance/remaining date, attribute, endurance,
+		// slot, item ID, attribute seed/remaining date, attribute, endurance,
 		// clear avatar, enchant, amplification type and amplification value.
 		base := take(23)
 		if base == nil || int(base[0]) >= len(info.slots) || info.slots[base[0]] != "" || binary.LittleEndian.Uint32(base[1:5]) == 0 {

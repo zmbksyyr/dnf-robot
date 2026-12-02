@@ -30,7 +30,7 @@ type pvfManifest struct {
 }
 
 // Version 36 excludes guild-managed skills from new-character learning.
-const pvfExportVersion = 38
+const pvfExportVersion = 39
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16
