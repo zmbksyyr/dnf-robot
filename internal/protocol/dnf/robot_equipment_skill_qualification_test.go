@@ -13,7 +13,7 @@ func TestEquipmentSkillRequirementRefreshesWeaponStatsAndPartSetPayment(t *testi
 	// Native 0x78f6d0 accepts a required skill only at a nonzero learned level.
 	shared.SetResourceEquipment([]shared.EquipmentCatalogItem{
 		{ID: 605002, ItemType: 1, SubType: 3, RequiredSkill: 199, UseJob: []int{1},
-			Resources: &shared.EquipmentResources{MP: 60}, PartSetIndices: []int{117}, PartSetIndicesKnown: true},
+			Resources: &shared.EquipmentResources{MP: 60, Combat: [2]shared.EquipmentCombatStats{{PhysicalAttack: 189}}}, PartSetIndices: []int{117}, PartSetIndicesKnown: true},
 		{ID: 9001, Resources: &shared.EquipmentResources{}, PartSetIndices: []int{117}, PartSetIndicesKnown: true},
 		{ID: 9002, Resources: &shared.EquipmentResources{}, PartSetIndices: []int{117}, PartSetIndicesKnown: true},
 	})
@@ -62,6 +62,13 @@ func TestEquipmentSkillRequirementRefreshesWeaponStatsAndPartSetPayment(t *testi
 		pool := r.characterResources
 		if !known || cost != wantCost || !pool.equipmentComplete || pool.equipmentMP != wantMP || pool.weaponType != wantWeapon {
 			t.Fatalf("required skill level=%d: cost=%d/%t MP bank=%d weapon=%d; want %d/%d/%d", level, cost, known, pool.equipmentMP, pool.weaponType, wantCost, wantMP, wantWeapon)
+		}
+		wantAttack := 0
+		if level > 0 {
+			wantAttack = 203
+		}
+		if !pool.equipmentCombatKnown || pool.equipmentCombat.PhysicalAttack != wantAttack {
+			t.Fatalf("required skill level=%d combat prefix=%+v known=%t", level, pool.equipmentCombat, pool.equipmentCombatKnown)
 		}
 		if pool.hpObserved || pool.mpObserved {
 			t.Fatal("equipment eligibility initialized current resources")

@@ -294,7 +294,7 @@ func creatureArtifactCategory(category string) (string, int, bool) {
 
 func extractItemList(a *pvfArchive, listPath, prefix string, stackable bool) []shared.EquipmentCatalogItem {
 	var out []shared.EquipmentCatalogItem
-	var oldPrefixes map[int]uint8
+	var oldPrefixes map[int]uint16
 	if !stackable {
 		oldPrefixes = equipmentOldStatPrefixes(a)
 	}

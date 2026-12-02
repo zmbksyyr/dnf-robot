@@ -36,7 +36,11 @@ type characterResourcePool struct {
 	weaponType                  int
 	weaponTypeKnown             bool
 	equipmentComplete           bool
-	equipmentSkillMP            [26][]shared.EquipmentSkillMP
+	// Qualified ordinary equipment prefix only. Reinforcement, enchants and
+	// actor effects must be applied before this can become a final combat bank.
+	equipmentCombat      shared.EquipmentCombatStats
+	equipmentCombatKnown bool
+	equipmentSkillMP     [26][]shared.EquipmentSkillMP
 	// A part-set's exact suffix count selects the secondary definition for
 	// this slot. Native payment visits primary then secondary in each slot.
 	equipmentPartSetSkillMP [26][]shared.EquipmentSkillMP
@@ -56,6 +60,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		return
 	}
 	pool.equipmentComplete, pool.weaponTypeKnown = false, false
+	pool.equipmentCombat, pool.equipmentCombatKnown = shared.EquipmentCombatStats{}, false
 	pool.titlebookDefaultKnown = false
 	pool.titlebookCollectionKnown = false
 	pool.armorMasteryKnown = false
@@ -82,6 +87,8 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	weaponType, weaponTypeKnown := 0, false
 	var armorWeights shared.ArmorMasteryWeights
 	armorInputsKnown := true
+	var combat shared.EquipmentCombatStats
+	combatKnown := true
 	add := func(stat shared.ResourceStats) {
 		hp += stat.HP
 		mp += stat.MP
@@ -166,12 +173,17 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		res := item.Resources
 		pool.equipmentSkillMP[slot] = res.SkillMP
 		pool.equipmentSkillMPUnknown = pool.equipmentSkillMPUnknown || res.SkillMPUnknown
-		stat, known := item.InstanceResourceStats(info.equipment.nativeAttributeSeed(slot))
-		if !known {
+		instance := item.InstanceStats(info.equipment.nativeAttributeSeed(slot))
+		if !instance.ResourceKnown {
 			foundationlog.Robotf("[CHARACTER_RESOURCE_SKIP] uid=%d cid=%d reason=equipment_late_resource_roll_unknown slot=%d item=%d\n", r.UID, r.CID, slot, id)
 			return
 		}
-		add(stat)
+		add(instance.Resources)
+		combatKnown = combatKnown && instance.CombatKnown
+		combat.PhysicalAttack += instance.Combat.PhysicalAttack
+		combat.PhysicalDefense += instance.Combat.PhysicalDefense
+		combat.MagicalAttack += instance.Combat.MagicalAttack
+		combat.MagicalDefense += instance.Combat.MagicalDefense
 		if slot < 10 && len(res.Options) > 0 {
 			// Avatars use the enchant DWORD for their one-based selected
 			// ability. A malformed record cannot be treated as option zero.
@@ -270,6 +282,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	// No active weapon uses the unarmed entry (index zero).
 	pool.weaponType, pool.weaponTypeKnown = weaponType, true
 	pool.equipmentComplete = true
+	pool.equipmentCombat, pool.equipmentCombatKnown = combat, combatKnown
 	pool.equipmentSource, pool.equipmentLevel, pool.equipmentJob = info, r.characterLevel, r.partySkillJob
 	pool.definitionGeneration = generation
 	pool.definitionTitlebookRevision = pool.titlebook.revision

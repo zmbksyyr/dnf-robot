@@ -1,15 +1,26 @@
 package shared
 
-// InstanceResourceStats follows native 0x79a780's resource prefix. HP, MP,
-// strength, vitality, intelligence and spirit share the original instance seed,
-// in that order; quality selection uses a copy of that seed. Later attack and
-// defense rolls do not affect this prefix. Rates and selected avatar abilities
-// are not randomized here.
-func (item EquipmentCatalogItem) InstanceResourceStats(seed uint32) (ResourceStats, bool) {
+// EquipmentInstanceStats is the ordinary equipment prefix before reinforcement,
+// enchants and runtime effects. Added old-item fields belong to a later pass;
+// resource and combat completeness are independent.
+type EquipmentInstanceStats struct {
+	Resources     ResourceStats
+	Combat        EquipmentCombatStats
+	ResourceKnown bool
+	CombatKnown   bool
+}
+
+// InstanceStats follows native 0x79a780: HP, MP, strength, vitality,
+// intelligence, spirit, physical attack/defense, magical attack/defense.
+// Quality selection uses a copy of the original instance seed.
+func (item EquipmentCatalogItem) InstanceStats(seed uint32) EquipmentInstanceStats {
 	r := item.Resources
-	out := ResourceStats{HP: r.HP, MP: r.MP, Vitality: r.Vitality, Spirit: r.Spirit, HPRate: r.HPRate, MPRate: r.MPRate}
+	out := EquipmentInstanceStats{
+		Resources: ResourceStats{HP: r.HP, MP: r.MP, Vitality: r.Vitality, Spirit: r.Spirit, HPRate: r.HPRate, MPRate: r.MPRate},
+		Combat:    r.Combat[0], ResourceKnown: true, CombatKnown: true,
+	}
 	if item.ItemType < 1 || item.ItemType > 12 || r.NoRandom {
-		return out, true
+		return out
 	}
 	qualitySeed := seed
 	quality := int(equipmentRandom(&qualitySeed) % 100 / 20)
@@ -19,20 +30,36 @@ func (item EquipmentCatalogItem) InstanceResourceStats(seed uint32) (ResourceSta
 	// These six titles retain the ordinary 10% primary-stat interval even
 	// when their title quality selects the uniform distribution.
 	smallTitleStats := item.ID < 26817 || item.ID > 26822
-	values := [6]int{r.HP, r.MP, r.Strength, r.Vitality, r.Intelligence, r.Spirit}
+	combat := r.Combat[0]
+	values := [10]int{r.HP, r.MP, r.Strength, r.Vitality, r.Intelligence, r.Spirit,
+		combat.PhysicalAttack, combat.PhysicalDefense, combat.MagicalAttack, combat.MagicalDefense}
 	for index, value := range values {
 		if r.OldStats && r.OldRandomMask&(1<<index) == 0 {
 			// Native postpones added stats until after the complete old bank,
 			// including attack, defense and upgrade-derived values.
-			if value != 0 && index != 2 && index != 4 {
-				return ResourceStats{}, false
+			if value != 0 {
+				if index >= 6 {
+					out.CombatKnown = false
+				} else if index != 2 && index != 4 {
+					out.ResourceKnown = false
+				}
+				values[index] = 0
 			}
 			continue
 		}
-		values[index] = equipmentResourceRoll(value, &seed, quality, index >= 2 && smallTitleStats)
+		values[index] = equipmentResourceRoll(value, &seed, quality, index >= 2 && index < 6 && smallTitleStats)
 	}
-	out.HP, out.MP, out.Vitality, out.Spirit = values[0], values[1], values[3], values[5]
-	return out, true
+	out.Resources.HP, out.Resources.MP, out.Resources.Vitality, out.Resources.Spirit = values[0], values[1], values[3], values[5]
+	out.Combat = EquipmentCombatStats{values[6], values[7], values[8], values[9]}
+	return out
+}
+
+func (item EquipmentCatalogItem) InstanceResourceStats(seed uint32) (ResourceStats, bool) {
+	stats := item.InstanceStats(seed)
+	if !stats.ResourceKnown {
+		return ResourceStats{}, false
+	}
+	return stats.Resources, true
 }
 
 // Native 0xe50e60 advances three times and combines disjoint parts of each

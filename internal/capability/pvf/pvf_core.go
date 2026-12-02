@@ -29,8 +29,8 @@ type pvfManifest struct {
 	Runtime           interface{} `json:"runtime,omitempty"`
 }
 
-// Version 44 retains the native damage formula constants from etcparameter.
-const pvfExportVersion = 44
+// Version 45 retains both equipment combat modes and the ten-field old-stat mask.
+const pvfExportVersion = 45
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16

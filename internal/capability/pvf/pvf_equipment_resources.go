@@ -60,6 +60,25 @@ func equipmentResources(body string) *shared.EquipmentResources {
 		}
 		if len(stack) == 0 {
 			resourceStat(&base, token.text, tokens[i+1])
+			// Keep both mode values. Native ordinary equipment randomization
+			// selects index zero; it does not use the PVP value as a fallback.
+			for mode := range out.Combat {
+				at := i + 1 + mode
+				if at >= len(tokens) || tokens[at].kind != 2 {
+					break
+				}
+				value := int(tokens[at].value)
+				switch token.text {
+				case "[equipment physical attack]":
+					out.Combat[mode].PhysicalAttack += value
+				case "[equipment physical defense]":
+					out.Combat[mode].PhysicalDefense += value
+				case "[equipment magical attack]":
+					out.Combat[mode].MagicalAttack += value
+				case "[equipment magical defense]":
+					out.Combat[mode].MagicalDefense += value
+				}
+			}
 			switch token.text {
 			case "[physical attack]":
 				out.Strength += int(tokens[i+1].value)
@@ -89,8 +108,8 @@ func equipmentResources(body string) *shared.EquipmentResources {
 // Native 0x1310810 reads 34 integers per row: item ID followed by 33 old
 // attributes. Nonzero old values select the first randomization pass; the
 // current script still supplies the value being randomized.
-func equipmentOldStatPrefixes(a *pvfArchive) map[int]uint8 {
-	out := make(map[int]uint8)
+func equipmentOldStatPrefixes(a *pvfArchive) map[int]uint16 {
+	out := make(map[int]uint16)
 	file := a.files["equipment/oldequipmentstatinfolist.dat"]
 	if file == nil {
 		return out
@@ -100,8 +119,8 @@ func equipmentOldStatPrefixes(a *pvfArchive) map[int]uint8 {
 		return out
 	}
 	for at := 0; at < len(tokens); at += 34 {
-		var mask uint8
-		for index := 0; index < 6; index++ {
+		var mask uint16
+		for index := 0; index < 10; index++ {
 			if tokens[at+1+index].value != 0 {
 				mask |= 1 << index
 			}

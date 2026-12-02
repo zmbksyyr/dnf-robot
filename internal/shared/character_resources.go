@@ -5,27 +5,37 @@ import (
 	"sync/atomic"
 )
 
-// EquipmentResources retains the resource fields used by character login and
-// skill payment. Values use the equipment script's units.
+// EquipmentResources retains the equipment bank inputs used by character login,
+// skill payment and combat. Values use the equipment script's units.
 type EquipmentResources struct {
 	HP       int `json:"hp,omitempty"`
 	MP       int `json:"mp,omitempty"`
 	Vitality int `json:"vitality,omitempty"`
 	Spirit   int `json:"spirit,omitempty"`
-	// These preceding primary stats consume the same instance RNG stream.
-	Strength      int                    `json:"strength,omitempty"`
-	Intelligence  int                    `json:"intelligence,omitempty"`
-	NoRandom      bool                   `json:"no_random,omitempty"`
-	OldStats      bool                   `json:"old_stats,omitempty"`
-	OldRandomMask uint8                  `json:"old_random_mask,omitempty"`
-	HPRate        float32                `json:"hp_rate,omitempty"`
-	MPRate        float32                `json:"mp_rate,omitempty"`
-	Options       []ResourceStats        `json:"options,omitempty"`
-	Sets          []EquipmentResourceSet `json:"sets,omitempty"`
-	SkillMP       []EquipmentSkillMP     `json:"skill_mp,omitempty"`
+	// Primary stats and equipment attack/defense share one instance RNG stream.
+	Strength      int    `json:"strength,omitempty"`
+	Intelligence  int    `json:"intelligence,omitempty"`
+	NoRandom      bool   `json:"no_random,omitempty"`
+	OldStats      bool   `json:"old_stats,omitempty"`
+	OldRandomMask uint16 `json:"old_random_mask,omitempty"`
+	// Script pair: ordinary dungeon first, alternate mode second. InstanceStats
+	// currently evaluates the ordinary branch (native explicitly selects zero).
+	Combat  [2]EquipmentCombatStats `json:"combat"`
+	HPRate  float32                 `json:"hp_rate,omitempty"`
+	MPRate  float32                 `json:"mp_rate,omitempty"`
+	Options []ResourceStats         `json:"options,omitempty"`
+	Sets    []EquipmentResourceSet  `json:"sets,omitempty"`
+	SkillMP []EquipmentSkillMP      `json:"skill_mp,omitempty"`
 	// Conditional/set skill-data entries need inputs not carried by USERINFO.
 	// Do not silently treat an unresolved MP entry as zero.
 	SkillMPUnknown bool `json:"skill_mp_unknown,omitempty"`
+}
+
+type EquipmentCombatStats struct {
+	PhysicalAttack  int `json:"physical_attack,omitempty"`
+	PhysicalDefense int `json:"physical_defense,omitempty"`
+	MagicalAttack   int `json:"magical_attack,omitempty"`
+	MagicalDefense  int `json:"magical_defense,omitempty"`
 }
 
 // EquipmentSkillMP is an unconditional [skill data up] MP entry. The native

@@ -97,7 +97,7 @@ func TestInstanceResourceStatsMatchNaturalEquipmentBanks(t *testing.T) {
 		seed    uint32
 		base    [6]int
 		old     bool
-		mask    uint8
+		mask    uint16
 		want    [4]int
 	}{
 		{27982, 1, 397320, [6]int{0, 0, 29, 0, 0, 0}, true, 4, [4]int{0, 0, 0, 0}},
@@ -118,5 +118,52 @@ func TestInstanceResourceStatsMatchNaturalEquipmentBanks(t *testing.T) {
 		if !known || [4]int{got.HP, got.MP, got.Vitality, got.Spirit} != c.want {
 			t.Fatalf("item=%d seed=%d: got=%+v known=%t want=%v", c.id, c.seed, got, known, c.want)
 		}
+	}
+}
+
+// Original 0x79a780/0x78cfb0 arguments and returns from the same client session.
+// These cover weapons, armor and jewelry, including the old-stat RNG ordering.
+func TestInstanceCombatStatsMatchNaturalEquipmentBanks(t *testing.T) {
+	cases := []struct {
+		id, typ   int
+		seed      uint32
+		resources EquipmentResources
+		want      EquipmentCombatStats
+	}{
+		{27982, 1, 397320, EquipmentResources{Strength: 29, OldStats: true, OldRandomMask: 324,
+			Combat: [2]EquipmentCombatStats{{PhysicalAttack: 189, MagicalAttack: 163}, {PhysicalAttack: 172, MagicalAttack: 148}}}, EquipmentCombatStats{PhysicalAttack: 194, MagicalAttack: 173}},
+		{10472, 3, 107285, EquipmentResources{Strength: 10, Intelligence: 10, Spirit: 11, OldStats: true, OldRandomMask: 176,
+			Combat: [2]EquipmentCombatStats{{PhysicalDefense: 600}, {PhysicalDefense: 552}}}, EquipmentCombatStats{PhysicalDefense: 591}},
+		{20059, 8, 273328, EquipmentResources{Intelligence: 6, Spirit: 15, OldStats: true, OldRandomMask: 544,
+			Combat: [2]EquipmentCombatStats{{MagicalDefense: 1200}, {MagicalDefense: 1200}}}, EquipmentCombatStats{MagicalDefense: 1150}},
+		{2220103, 1, 147476, EquipmentResources{Intelligence: 12,
+			Combat: [2]EquipmentCombatStats{{PhysicalAttack: 163, MagicalAttack: 198}, {PhysicalAttack: 148, MagicalAttack: 179}}}, EquipmentCombatStats{PhysicalAttack: 177, MagicalAttack: 217}},
+		{14086, 4, 54642, EquipmentResources{HP: 50, Intelligence: 9, Spirit: 9, OldStats: true, OldRandomMask: 177,
+			Combat: [2]EquipmentCombatStats{{PhysicalDefense: 200}, {PhysicalDefense: 184}}}, EquipmentCombatStats{PhysicalDefense: 188}},
+		{22058, 9, 243691, EquipmentResources{MP: 60, Strength: 8, Vitality: 19, OldStats: true, OldRandomMask: 522,
+			Combat: [2]EquipmentCombatStats{{MagicalDefense: 960}, {MagicalDefense: 864}}}, EquipmentCombatStats{MagicalDefense: 899}},
+		{24118, 10, 392286, EquipmentResources{Strength: 13, Intelligence: 13, OldStats: true, OldRandomMask: 528,
+			Combat: [2]EquipmentCombatStats{{MagicalDefense: 736}, {MagicalDefense: 672}}}, EquipmentCombatStats{MagicalDefense: 770}},
+	}
+	for _, c := range cases {
+		item := EquipmentCatalogItem{ID: c.id, ItemType: c.typ, Resources: &c.resources}
+		got := item.InstanceStats(c.seed)
+		if !got.ResourceKnown || !got.CombatKnown || got.Combat != c.want {
+			t.Fatalf("item=%d seed=%d: got=%+v want=%+v", c.id, c.seed, got, c.want)
+		}
+	}
+}
+
+func TestLateCombatRollDoesNotInvalidateKnownResources(t *testing.T) {
+	item := EquipmentCatalogItem{ItemType: 1, Resources: &EquipmentResources{HP: 100, OldStats: true, OldRandomMask: 1,
+		Combat: [2]EquipmentCombatStats{{PhysicalAttack: 189}}}}
+	got := item.InstanceStats(0)
+	if !got.ResourceKnown || got.Resources.HP != 110 || got.CombatKnown || got.Combat.PhysicalAttack != 0 {
+		t.Fatalf("late combat roll must remain unresolved independently: %+v", got)
+	}
+	item.Resources.NoRandom = true
+	got = item.InstanceStats(0)
+	if !got.ResourceKnown || !got.CombatKnown || got.Resources.HP != 100 || got.Combat.PhysicalAttack != 189 {
+		t.Fatalf("no-random equipment must retain its script bank: %+v", got)
 	}
 }
