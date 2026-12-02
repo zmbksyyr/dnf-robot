@@ -28,8 +28,7 @@ func handleRobotCommand(cmd, pkt string, manager *scheduler.RobotManager) (strin
 		}
 		return queueRobotAction(manager, "robotsOnlineAsync", robotcap.CommandRequestScope(req), func() (string, error) {
 			res, err := manager.OnlineManaged(req)
-			logRobotCommandResult("robotsOnlineAsync", res, err)
-			return robotcap.CommandOperationSummary(res, err), err
+			return robotCommandOperationResult(cmd, res, err)
 		}), true
 	case "robotsLeaveGuild":
 		req, err := parseRobotCommand(pkt)
@@ -45,8 +44,7 @@ func handleRobotCommand(cmd, pkt string, manager *scheduler.RobotManager) (strin
 		}
 		return queueRobotAction(manager, cmd, robotcap.CommandRequestScope(req), func() (string, error) {
 			res, err := manager.LeaveGuildManaged(req)
-			logRobotCommandResult(cmd, res, err)
-			return robotcap.CommandOperationSummary(res, err), err
+			return robotCommandOperationResult(cmd, res, err)
 		}), true
 	case "robotsMove":
 		req, err := parseRobotCommand(pkt)
@@ -90,8 +88,7 @@ func handleRobotCommand(cmd, pkt string, manager *scheduler.RobotManager) (strin
 		}
 		return queueRobotAction(manager, "robotsStoreAsync", robotcap.CommandRequestScope(req), func() (string, error) {
 			res, err := manager.StoreManaged(req)
-			logRobotCommandResult("robotsStoreAsync", res, err)
-			return robotcap.CommandOperationSummary(res, err), err
+			return robotCommandOperationResult(cmd, res, err)
 		}), true
 	case "robotsStatus":
 		req, err := parseRobotCommand(pkt)
@@ -114,8 +111,7 @@ func handleRobotCommand(cmd, pkt string, manager *scheduler.RobotManager) (strin
 		}
 		return queueRobotAction(manager, "robotsLogoutAsync", robotcap.CommandRequestScope(req), func() (string, error) {
 			res, err := manager.LogoutManaged(req)
-			logRobotCommandResult("robotsLogoutAsync", res, err)
-			return robotcap.CommandOperationSummary(res, err), err
+			return robotCommandOperationResult(cmd, res, err)
 		}), true
 	case "autoStart":
 		res, err := manager.SetAutoEnabled(true)

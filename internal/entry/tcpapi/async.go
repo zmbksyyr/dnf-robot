@@ -59,13 +59,24 @@ func queueExclusiveAction(manager *scheduler.RobotManager, name string, fn func(
 	return wrapResult(map[string]interface{}{"ok": true, "result": map[string]interface{}{"state": "queued"}})
 }
 
-func logRobotCommandResult(name string, res robotcap.CommandResult, err error) {
-	if err != nil {
-		logRobotActionf("[WebAction] %s failed err=%v\n", name, err)
-		return
+func robotCommandOperationResult(name string, res robotcap.CommandResult, err error) (string, error) {
+	if err == nil && res.Failed > 0 {
+		detail := ""
+		for _, item := range res.Robots {
+			if !item.OK && item.Message != "" {
+				detail = fmt.Sprintf(": uid=%d %s", item.UID, item.Message)
+				break
+			}
+		}
+		err = fmt.Errorf("%d/%d robot actions failed%s", res.Failed, res.Requested, detail)
 	}
-	logRobotActionf("[WebAction] %s done requested=%d accepted=%d confirmed=%d failed=%d\n",
-		name, res.Requested, res.Accepted, res.Confirmed, res.Failed)
+	summary := robotcap.CommandOperationSummary(res, nil)
+	if err != nil {
+		logRobotActionf("[WebAction] %s failed %s err=%v\n", name, summary, err)
+	} else {
+		logRobotActionf("[WebAction] %s done %s\n", name, summary)
+	}
+	return summary, err
 }
 
 func logRobotActionf(format string, args ...interface{}) {
