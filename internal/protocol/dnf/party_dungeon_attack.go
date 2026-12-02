@@ -68,7 +68,7 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 	}
 	if gunner {
 		inRange = position.known&3 == 3 && target.known&3 == 3 &&
-			math.Abs(float64(target.x-position.x)) <= 300 && math.Abs(float64(target.y-position.y)) <= 25
+			math.Abs(float64(target.x-position.x)) <= gunnerWeapon.attackDistance() && math.Abs(float64(target.y-position.y)) <= 25
 	}
 	if !ok || !inRange {
 		r.partyBasicAttackStep = 0
@@ -114,7 +114,11 @@ func (r *RobotVo) tryPartyBasicAttackUnsafe(conn *net.UDPConn, now time.Time) bo
 	if int(step) < len(intervals) {
 		r.partyBasicAttackStep = step + 1
 		r.partyBasicAttackTarget = targetID
-		r.partyBasicAttackNextAt = now.Add(intervals[step])
+		interval := intervals[step]
+		if gunner {
+			interval = gunnerWeapon.prepareDelay
+		}
+		r.partyBasicAttackNextAt = now.Add(interval)
 	}
 	r.partySkillRecoverAt = now.Add(partySkillRecoverDelay)
 	r.partyDungeonFollow = nil

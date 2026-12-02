@@ -185,8 +185,8 @@ func (r *RobotVo) navigatePartyDungeonUnsafe(conn *net.UDPConn, now time.Time) b
 	// Choose the approach using the real job and weapon before the first cast.
 	r.ensurePartySkillProfileUnsafe()
 	attackDistance := float32(70)
-	if _, gunner := r.partyGunnerWeaponUnsafe(); gunner {
-		attackDistance = 240
+	if weapon, gunner := r.partyGunnerWeaponUnsafe(); gunner {
+		attackDistance = weapon.approachDistance()
 	}
 	position, move, active := r.partyDungeonWorld.planNavigation(self, partyDungeonPlayerReference(peer.uniqueID), now, attackDistance)
 	if !now.Before(r.partyDungeonMoveDiagAt) {
