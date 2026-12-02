@@ -38,15 +38,16 @@ type partyDungeonActor struct {
 
 type partyDungeonMonsterState struct {
 	roomMonster
-	definition      shared.MonsterDefinition
-	definitionKnown bool
-	authoredCombat  shared.MonsterCombatStats
-	combatKnown     bool
-	state           byte
-	stateData       []byte
-	stateAt         time.Time
-	animation       partyMonsterAnimation
-	simulatedHitAt  time.Time
+	definition        shared.MonsterDefinition
+	definitionKnown   bool
+	authoredCombat    shared.MonsterCombatStats
+	combatKnown       bool
+	state             byte
+	stateData         []byte
+	stateAt           time.Time
+	animation         partyMonsterAnimation
+	simulatedHitAt    time.Time
+	simulatedAttackAt time.Time
 }
 
 type partyDungeonWorld struct {

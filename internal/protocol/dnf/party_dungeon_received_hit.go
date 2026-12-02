@@ -75,22 +75,30 @@ func (r *RobotVo) flushPartyReceivedHitUnsafe(conn *net.UDPConn, now time.Time) 
 	}
 	for ref, attacker := range r.partyDungeonWorld.actors {
 		monster := attacker.monster
-		if !partyDungeonMonster(ref) || monster == nil || monster.state != 8 || attacker.dead ||
-			attacker.room != victim.room || attacker.position.known != 7 || monster.stateAt.IsZero() ||
-			monster.simulatedHitAt == monster.stateAt ||
+		if !partyDungeonMonster(ref) || monster == nil || attacker.dead ||
+			attacker.room != victim.room || attacker.position.known != 7 ||
 			attacker.teamKnown && victim.teamKnown && attacker.team == victim.team {
 			continue
 		}
-		elapsed := now.Sub(monster.stateAt)
 		dx := victim.position.x - attacker.position.x
-		if elapsed < 200*time.Millisecond || elapsed > 1200*time.Millisecond ||
-			math.Abs(float64(dx)) > 90 || math.Abs(float64(victim.position.y-attacker.position.y)) > 30 ||
+		if math.Abs(float64(dx)) > 90 || math.Abs(float64(victim.position.y-attacker.position.y)) > 30 ||
 			math.Abs(float64(victim.position.z-attacker.position.z)) > 45 ||
 			attacker.directionKnown && (attacker.direction == 0 && dx > 15 || attacker.direction != 0 && dx < -15) {
+			monster.simulatedAttackAt = time.Time{}
+			continue
+		}
+		if !monster.simulatedHitAt.IsZero() && now.Sub(monster.simulatedHitAt) < 1500*time.Millisecond {
+			continue
+		}
+		if monster.simulatedAttackAt.IsZero() {
+			monster.simulatedAttackAt = now
+			continue
+		}
+		if now.Sub(monster.simulatedAttackAt) < 200*time.Millisecond {
 			continue
 		}
 		maximum := max(r.characterResources.maxHP, victim.hp)
-		damage := max(1, maximum*int32(2+partySkillChoice(r.UID, monster.stateAt, 3))/100)
+		damage := max(1, maximum*int32(2+partySkillChoice(r.UID, monster.simulatedAttackAt, 3))/100)
 		hp := max(0, victim.hp-damage)
 		records := buildPartySimulatedHit(ref, self, victim.position, damage, hp, partySkillToken(r.UID, now))
 		if _, err := r.sendPartyReliableUnsafe(conn, peer, r.partyDungeonFlags, records, "received-hit", now); err != nil {
@@ -98,7 +106,7 @@ func (r *RobotVo) flushPartyReceivedHitUnsafe(conn *net.UDPConn, now time.Time) 
 		}
 		// Commit once after transport acceptance. Reliable retries reuse the same
 		// resulting HP and never run the subtraction again.
-		monster.simulatedHitAt = monster.stateAt
+		monster.simulatedHitAt, monster.simulatedAttackAt = now, time.Time{}
 		for _, body := range records {
 			r.partyDungeonWorld.observe(body, now)
 			r.recordPartyDungeonBodyUnsafe(peer.accID, "TX", body)

@@ -16,7 +16,7 @@ func simulatedHitTestRobot(t *testing.T, now time.Time) (*RobotVo, [4]byte, [4]b
 	attacker := r.partyDungeonWorld.actors[enemy]
 	attacker.position.x = victim.position.x - 60
 	attacker.direction, attacker.directionKnown = 1, true
-	attacker.monster = &partyDungeonMonsterState{state: 8, stateAt: now.Add(-300 * time.Millisecond)}
+	attacker.monster = &partyDungeonMonsterState{simulatedAttackAt: now.Add(-300 * time.Millisecond)}
 	r.partyDungeonWorld.actors[enemy] = attacker
 	r.rememberPartyResourcesUnsafe()
 	return r, self, enemy
@@ -60,7 +60,7 @@ func TestSimulatedReceivedHitSendsAndCommitsOnceAcrossTicksAndRetry(t *testing.T
 }
 
 func TestSimulatedReceivedHitGatesAndFailedSend(t *testing.T) {
-	for _, name := range []string{"loading", "dead", "other room", "out of range", "behind", "windup", "expired", "friendly", "recent hit", "idle", "send failure"} {
+	for _, name := range []string{"loading", "dead", "other room", "out of range", "behind", "windup", "cooldown", "friendly", "recent hit", "send failure"} {
 		t.Run(name, func(t *testing.T) {
 			now := time.Now()
 			r, self, enemy := simulatedHitTestRobot(t, now)
@@ -78,29 +78,27 @@ func TestSimulatedReceivedHitGatesAndFailedSend(t *testing.T) {
 			case "behind":
 				attacker.direction = 0
 			case "windup":
-				attacker.monster.stateAt = now
-			case "expired":
-				attacker.monster.stateAt = now.Add(-2 * time.Second)
+				attacker.monster.simulatedAttackAt = now
+			case "cooldown":
+				attacker.monster.simulatedHitAt = now.Add(-time.Second)
 			case "friendly":
 				attacker.teamKnown, victim.teamKnown = true, true
 			case "recent hit":
 				victim.lastHitAt = now.Add(-100 * time.Millisecond)
-			case "idle":
-				attacker.monster.state = 0
 			}
 			r.partyDungeonWorld.actors[enemy], r.partyDungeonWorld.actors[self] = attacker, victim
+			previousHit := attacker.monster.simulatedHitAt
 			sender, _ := comboTestTransport(t, r)
 			if name == "send failure" {
 				sender.Close()
 			}
 			r.flushPartyReceivedHitUnsafe(sender, now)
-			if r.partyDungeonWorld.actors[self].hp != 200 || !attacker.monster.simulatedHitAt.IsZero() {
+			if r.partyDungeonWorld.actors[self].hp != 200 || attacker.monster.simulatedHitAt != previousHit {
 				t.Fatal("ineligible attack or failed send consumed HP/attack")
 			}
 			if name == "send failure" {
 				sender, _ := comboTestTransport(t, r)
-				// Keep the same attack eligible after transport backoff.
-				attacker.monster.stateAt = now.Add(2 * time.Second)
+				// Keep the same engagement eligible after transport backoff.
 				r.flushPartyReceivedHitUnsafe(sender, now.Add(2300*time.Millisecond))
 				if r.partyDungeonWorld.actors[self].hp >= 200 {
 					t.Fatal("failed transport prevented a later eligible attack")
