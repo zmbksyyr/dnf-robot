@@ -63,3 +63,58 @@ func TestMonsterCapturedStatePacketKeepsTokenAndUnknownIdentitySeparate(t *testi
 		t.Fatal("peer state invented definition or resources")
 	}
 }
+
+func TestMonsterAnimationAdvancesInCombatTickWithCapturedNativeBoundaries(t *testing.T) {
+	// Original Goblin Attack1, observed 2026-12-02: native rate 40,
+	// frame start/end fields [0,200], [200,400], [400,600],
+	// [600,800], [800,1300]. Only frame 3 has an attack box.
+	now := time.Unix(100, 0)
+	frames := []shared.AnimationFrame{{DelayMS: 80}, {DelayMS: 80}, {DelayMS: 80},
+		{DelayMS: 80, Boxes: []shared.AnimationBox{{Kind: 15, X: 23, Y: -10, Z: 7, W: 31, H: 20, D: 32}}}, {DelayMS: 200}}
+	monster := &partyDungeonMonsterState{definitionKnown: true,
+		definition: shared.MonsterDefinition{AttackSpeed: []int{400, 400}, Motions: []shared.MonsterMotion{{Known: true, Frames: frames}}}}
+	ref := [4]byte{0x11, 2, 0x24, 0x24}
+	r := &RobotVo{partyDungeonEnteredAt: now, partyDungeonLastAt: now,
+		partyDungeonWorld: partyDungeonWorld{actors: map[[4]byte]partyDungeonActor{ref: {monster: monster}}}}
+	r.partyDungeonWorld.observeActorEvent(5, mustPartyHex(t, "110224240801000094ae"), now)
+	for _, sample := range []struct{ ms, frame int }{
+		{0, 0}, {199, 0}, {200, 1}, {399, 1}, {400, 2}, {599, 2},
+		{600, 3}, {799, 3}, {800, 4}, {1299, 4}, {1300, -1},
+	} {
+		r.flushPartyDungeonSkillUnsafe(nil, now.Add(time.Duration(sample.ms)*time.Millisecond))
+		animation := monster.animation
+		frame, active := monster.predictedFrame()
+		if !animation.known || animation.frame != sample.frame || active != (sample.frame >= 0) ||
+			animation.rate != 40 || (len(frame.Boxes) == 1) != (sample.frame == 3) {
+			t.Fatalf("at %d ms: animation=%+v frame=%+v active=%t", sample.ms, animation, frame, active)
+		}
+		if r.partyDungeonWorld.actors[ref].hpKnown || r.partyDungeonWorld.actors[ref].mpKnown {
+			t.Fatal("animation prediction established resources")
+		}
+	}
+	// A new state cancels the active frame immediately; it must not leave a
+	// previous attack box available until the next scheduled combat tick.
+	r.partyDungeonWorld.observeActorEvent(5, mustPartyHex(t, "110224240000002ef7"), now.Add(1400*time.Millisecond))
+	if _, active := monster.predictedFrame(); active {
+		t.Fatal("state transition retained attack geometry")
+	}
+}
+
+func TestMonsterAnimationPredictionKeepsUnknownRuntimeInputsUnknown(t *testing.T) {
+	now := time.Unix(100, 0)
+	monster := &partyDungeonMonsterState{state: 8, stateData: []byte{0}, stateAt: now, definitionKnown: true,
+		definition: shared.MonsterDefinition{AttackSpeed: []int{400, 500}, Motions: []shared.MonsterMotion{{Known: true, Frames: []shared.AnimationFrame{{DelayMS: 80}}}}}}
+	if monster.predictAnimation(now).known {
+		t.Fatal("level-dependent speed replaced with a fixed rate")
+	}
+	monster.definition.AttackSpeed = []int{400, 400}
+	monster.definition.Motions[0].Known = false
+	if monster.predictAnimation(now).known {
+		t.Fatal("partial animation used for collision timing")
+	}
+	monster.definition.Motions[0].Known = true
+	monster.stateData = []byte{0, 1}
+	if monster.predictAnimation(now).known {
+		t.Fatal("scripted request replaced with an ordinary attack")
+	}
+}

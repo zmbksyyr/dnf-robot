@@ -40,6 +40,7 @@ type partyDungeonMonsterState struct {
 	state           byte
 	stateData       []byte
 	stateAt         time.Time
+	animation       partyMonsterAnimation
 }
 
 type partyDungeonWorld struct {
@@ -210,6 +211,7 @@ func (world *partyDungeonWorld) observeActorEvent(command uint16, payload []byte
 		if actor.monster != nil {
 			monster := actor.monster
 			monster.state, monster.stateAt = payload[4], now
+			monster.animation = partyMonsterAnimation{}
 			monster.stateData = append(monster.stateData[:0], payload[7:len(payload)-2]...)
 			if partyDebugEnabled() && monster.state == 8 {
 				motion, known := monster.authoredAttackMotion()

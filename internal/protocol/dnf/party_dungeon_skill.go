@@ -157,6 +157,7 @@ func (r *RobotVo) flushPartyDungeonSkillUnsafe(conn *net.UDPConn, now time.Time)
 		return
 	}
 	self := partyDungeonPlayerReference(r.partySelfPeer.uniqueID)
+	r.partyDungeonWorld.advanceMonsterAnimations(now)
 	if actor, ok := r.partyDungeonWorld.actors[self]; ok && actor.dead {
 		// A death notification can arrive while a cast recovery or projectile is
 		// queued. Do not emit a post-death recovery/state frame or let an old
