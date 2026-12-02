@@ -51,6 +51,40 @@ func TestArmorMasteryProjectionMatchesCapturedBankAndUsesEquipmentEligibility(t 
 	}
 }
 
+func TestLoginLoadsResourceProfileWithoutDungeonAndAcceptsLaterUserInfo(t *testing.T) {
+	for _, attributesFirst := range []bool{false, true} {
+		r := NewRobotVo(nil)
+		r.Cipher = newPartyTestCipher(t)
+		r.UID, r.CID, r.State, r.SelectCharacSent, r.characterUniqueID = 42, 1, StateRun, true, 2
+		r.characterLevel = characterLevelInfo{known: true, level: 20}
+		r.partySkillLoad = func(_ uint32, cid int) (partySkillProfile, error) { return partySkillProfile{cid: cid, job: 0}, nil }
+		shared.SetResourceEquipment([]shared.EquipmentCatalogItem{{ID: 10400, Resources: &shared.EquipmentResources{}}, {ID: 12400, Resources: &shared.EquipmentResources{}}})
+		t.Cleanup(func() { shared.SetResourceEquipment(nil) })
+		packet := func(typ uint16, body []byte) robotInboundPacket {
+			raw := makePartyRecvPacket(typ, body)
+			return robotInboundPacket{typ: typ, size: len(raw), data: raw, isAnti: true}
+		}
+		info := packet(2, mustPartyHex(t, capturedCharacterBaseInfo))
+		r.mu.Lock()
+		if attributesFirst {
+			r.handleCharacterInfoUnsafe(info)
+		}
+		r.handleLearnedSkillsUnsafe(packet(11, []byte{0x11, 0, 1, 1, 185, 1, 0}))
+		r.mu.Unlock()
+		waitForPartySkillProfile(t, r)
+		r.mu.Lock()
+		if !attributesFirst {
+			r.handleCharacterInfoUnsafe(info)
+		}
+		complete, observed := r.characterResources.equipmentComplete, r.characterResources.hpObserved || r.characterResources.mpObserved
+		entered := !r.partyDungeonEnteredAt.IsZero()
+		r.mu.Unlock()
+		if !complete || observed || entered {
+			t.Fatalf("attributesFirst=%t complete=%t currentObserved=%t entered=%t", attributesFirst, complete, observed, entered)
+		}
+	}
+}
+
 func TestEquipmentBankDoesNotSeedCurrentResourcesAndObservedPaymentSurvivesRooms(t *testing.T) {
 	info, ok := parseCharacterBasicInfo(mustPartyHex(t, capturedCharacterBaseInfo), 2)
 	if !ok {

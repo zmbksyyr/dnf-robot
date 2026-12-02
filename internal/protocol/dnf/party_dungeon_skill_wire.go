@@ -135,4 +135,7 @@ func (r *RobotVo) handleLearnedSkillsUnsafe(packet robotInboundPacket) {
 	}
 	foundationlog.Robotf("[PARTY_DUNGEON_SKILL_PROFILE_INFO] uid=%d cid=%d reason=learned-parsed learned=%d\n", r.UID, r.CID, learned)
 	r.resetPartySkillProfileUnsafe()
+	// Learned passives also feed town resource projection. Load the existing
+	// job profile at login instead of waiting for dungeon navigation.
+	r.ensurePartySkillProfileUnsafe()
 }

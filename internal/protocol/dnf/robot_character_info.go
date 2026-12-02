@@ -151,6 +151,7 @@ func (r *RobotVo) handleCharacterInfoUnsafe(packet robotInboundPacket) {
 	}
 	if selected.known && selected != r.characterBaseInfo {
 		r.characterBaseInfo = selected
+		r.seedPartyResourcesUnsafe()
 		var regen int32
 		var regenKnown bool
 		if r.partySkillLoaded {
