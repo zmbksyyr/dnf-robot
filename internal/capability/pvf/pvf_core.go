@@ -30,7 +30,7 @@ type pvfManifest struct {
 }
 
 // Version 41 corrects ANI header properties and publishes player idle geometry.
-const pvfExportVersion = 42
+const pvfExportVersion = 43
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16

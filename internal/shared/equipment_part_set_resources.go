@@ -10,10 +10,11 @@ import (
 // [set ability]. The catalog is only declarative; runtime consumers must
 // resolve equipped references and known piece thresholds before activation.
 type EquipmentPartSetResources struct {
-	Index     int                       `json:"index"`
-	Path      string                    `json:"path"`
-	Members   []EquipmentPartSetMember  `json:"members"`
-	Abilities []EquipmentPartSetAbility `json:"abilities"`
+	Index            int                       `json:"index"`
+	Path             string                    `json:"path"`
+	Members          []EquipmentPartSetMember  `json:"members"`
+	Abilities        []EquipmentPartSetAbility `json:"abilities"`
+	AbilitiesUnknown bool                      `json:"abilities_unknown,omitempty"`
 }
 
 type EquipmentPartSetMember struct {

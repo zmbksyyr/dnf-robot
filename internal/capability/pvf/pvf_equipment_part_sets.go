@@ -161,15 +161,17 @@ func extractEquipmentPartSets(archive *pvfArchive) ([]shared.EquipmentPartSetRes
 	for i := range sets {
 		file := archive.files[sets[i].Path]
 		if file == nil {
-			return nil, false
+			sets[i].AbilitiesUnknown = true
+			continue
 		}
 		tokens, valid := archive.definitionTokens(file.Data)
 		if !valid {
-			return nil, false
+			sets[i].AbilitiesUnknown = true
+			continue
 		}
 		sets[i].Abilities, valid = parseEquipmentPartSetAbilities(tokens)
 		if !valid {
-			return nil, false
+			sets[i].AbilitiesUnknown = true
 		}
 	}
 	return sets, true

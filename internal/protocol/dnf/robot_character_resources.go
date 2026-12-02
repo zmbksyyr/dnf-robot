@@ -214,7 +214,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 				// and selects one exact key for this secondary definition.
 				partSetCounts[index]--
 				set, ok := shared.EquipmentPartSet(index)
-				if !ok {
+				if !ok || set.AbilitiesUnknown {
 					partSetUnknown = true
 					continue
 				}

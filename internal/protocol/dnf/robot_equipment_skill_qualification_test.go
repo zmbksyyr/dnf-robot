@@ -69,3 +69,30 @@ func TestEquipmentSkillRequirementRefreshesWeaponStatsAndPartSetPayment(t *testi
 		t.Logf("required skill level=%d MP bank=%d weapon=%d skill cost=%d", level, pool.equipmentMP, pool.weaponType, cost)
 	}
 }
+
+func TestPartSetUnknownIsScopedToEquippedReferences(t *testing.T) {
+	shared.SetResourceEquipment([]shared.EquipmentCatalogItem{
+		{ID: 9001, Resources: &shared.EquipmentResources{}, PartSetIndices: []int{2}, PartSetIndicesKnown: true},
+		{ID: 9002, Resources: &shared.EquipmentResources{}, PartSetIndices: []int{30052}, PartSetIndicesKnown: true},
+	})
+	if err := shared.SetCharacterResourceDefinitions(&shared.CharacterResourceDefinitions{Version: 1, EquipmentPartSetsKnown: true,
+		EquipmentPartSets: []shared.EquipmentPartSetResources{
+			{Index: 2, Path: "equipment/valid.equ", Members: []shared.EquipmentPartSetMember{{Slot: 10}}},
+			{Index: 30052, Path: "equipment/incomplete.equ", Members: []shared.EquipmentPartSetMember{{Slot: 10}}, AbilitiesUnknown: true},
+		}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { shared.SetResourceEquipment(nil); _ = shared.SetCharacterResourceDefinitions(nil) })
+	r := &RobotVo{partySkillLoaded: true, characterLevel: characterLevelInfo{known: true, level: 20}, characterBaseInfo: characterBasicInfo{known: true, equipment: characterEquipmentInfo{known: true}}}
+	candidate := partySkillCandidate{skillIndex: 5, level: 1, baseMPByLevel: []int{1}, mpRules: shared.SkillMPRules{Known: true}}
+	for _, id := range []uint32{9001, 9002} {
+		record := make([]byte, 27)
+		record[0] = 10
+		binary.LittleEndian.PutUint32(record[1:5], id)
+		r.characterBaseInfo.equipment.slots[10] = string(record)
+		cost, known := r.partySkillMPCostUnsafe(candidate)
+		if known != (id == 9001) || known && cost != 1 {
+			t.Fatalf("item=%d payment=%d/%t", id, cost, known)
+		}
+	}
+}
