@@ -25,8 +25,8 @@ func (monster *partyDungeonMonsterState) predictAnimation(now time.Time) partyMo
 		len(speed) != 2 || speed[0] <= 0 || speed[0] != speed[1] {
 		return partyMonsterAnimation{}
 	}
-	// The native monster speed setter multiplies the fixed PVF stat by 0.1.
-	// Level-dependent stats and runtime modifiers need their own observed input.
+	// Unmodified captures map fixed PVF speed 400 to animation rate 40. This
+	// predicts that base rate; the native setter also applies runtime scaling.
 	animation := partyMonsterAnimation{frame: -1, rate: float32(speed[0]) * 0.1, known: true, finished: true}
 	elapsedMS := now.Sub(monster.stateAt).Milliseconds()
 	for frame, definition := range motion.Frames {
