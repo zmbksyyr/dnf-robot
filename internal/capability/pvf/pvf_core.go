@@ -30,7 +30,7 @@ type pvfManifest struct {
 }
 
 // Version 45 retains both equipment combat modes and the ten-field old-stat mask.
-const pvfExportVersion = 46
+const pvfExportVersion = 47
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16
@@ -155,7 +155,7 @@ func ensureExports(dfGameR, pvfDir, tempDir string) error {
 	if err := WriteJSON(filepath.Join(stageDir, pvfDungeonObjectExportName), dungeonObjectCatalog{Version: 1, Objects: extractDungeonObjects(archive)}); err != nil {
 		return err
 	}
-	if err := WriteJSON(filepath.Join(stageDir, pvfMonsterExportName), monsterCatalog{Version: 1, Monsters: extractMonsters(archive)}); err != nil {
+	if err := WriteJSON(filepath.Join(stageDir, pvfMonsterExportName), monsterCatalog{Version: 1, Monsters: extractMonsters(archive), Base: extractMonsterBaseParameters(archive)}); err != nil {
 		return err
 	}
 	if err := WriteJSON(filepath.Join(stageDir, pvfCharacterAnimationExportName), characterAnimationCatalog{Version: 1, Characters: extractCharacterAnimations(archive)}); err != nil {

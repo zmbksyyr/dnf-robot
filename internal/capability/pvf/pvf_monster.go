@@ -16,6 +16,7 @@ const pvfMonsterExportName = "monster_catalog.json"
 type monsterCatalog struct {
 	Version  int                        `json:"version"`
 	Monsters []shared.MonsterDefinition `json:"monsters"`
+	Base     [][24]int32                `json:"base_parameters,omitempty"`
 }
 
 func loadMonsterCatalog(filename string) error {
@@ -30,7 +31,7 @@ func loadMonsterCatalog(filename string) error {
 	if catalog.Version != 1 {
 		return fmt.Errorf("unsupported monster catalog version %d", catalog.Version)
 	}
-	shared.SetMonsterDefinitions(catalog.Monsters)
+	shared.SetMonsterCatalog(catalog.Monsters, catalog.Base)
 	return nil
 }
 
@@ -50,6 +51,7 @@ func extractMonsters(archive *pvfArchive) []shared.MonsterDefinition {
 			continue
 		}
 		definition := shared.MonsterDefinition{ID: uint32(entry.ID), Path: filename}
+		definition.Combat = monsterCombatDefinition(tokens)
 		for i := 0; i < len(tokens); {
 			tag := tokens[i]
 			i++

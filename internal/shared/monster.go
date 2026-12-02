@@ -5,12 +5,13 @@ import "sync/atomic"
 // Monster definitions contain authored PVF inputs. Frame delays precede native
 // attack-speed/runtime modifiers; they are not wall-clock hit times or damage.
 type MonsterDefinition struct {
-	ID          uint32          `json:"id"`
-	Path        string          `json:"path"`
-	Level       []int           `json:"level,omitempty"`
-	AttackSpeed []int           `json:"attack_speed,omitempty"`
-	Motions     []MonsterMotion `json:"motions,omitempty"`
-	Attacks     []MonsterAttack `json:"attacks,omitempty"`
+	ID          uint32                   `json:"id"`
+	Path        string                   `json:"path"`
+	Level       []int                    `json:"level,omitempty"`
+	AttackSpeed []int                    `json:"attack_speed,omitempty"`
+	Motions     []MonsterMotion          `json:"motions,omitempty"`
+	Attacks     []MonsterAttack          `json:"attacks,omitempty"`
+	Combat      *MonsterCombatDefinition `json:"combat,omitempty"`
 }
 
 type MonsterMotion struct {
@@ -42,14 +43,24 @@ type AnimationBox struct {
 	D    int32  `json:"d"`
 }
 
-var monsterSnapshot atomic.Pointer[map[uint32]MonsterDefinition]
+type monsterDefinitions struct {
+	items map[uint32]MonsterDefinition
+	base  [][24]int32
+}
+
+var monsterSnapshot atomic.Pointer[monsterDefinitions]
 
 func SetMonsterDefinitions(definitions []MonsterDefinition) {
+	SetMonsterCatalog(definitions, nil)
+}
+
+// SetMonsterCatalog publishes definitions and their ordinary base table together.
+func SetMonsterCatalog(definitions []MonsterDefinition, base [][24]int32) {
 	index := make(map[uint32]MonsterDefinition, len(definitions))
 	for _, definition := range definitions {
 		index[definition.ID] = definition
 	}
-	monsterSnapshot.Store(&index)
+	monsterSnapshot.Store(&monsterDefinitions{items: index, base: append([][24]int32(nil), base...)})
 }
 
 // Definitions are immutable after publication, like the other PVF catalogs.
@@ -58,6 +69,6 @@ func MonsterDefinitionForID(id uint32) (MonsterDefinition, bool) {
 	if index == nil {
 		return MonsterDefinition{}, false
 	}
-	definition, ok := (*index)[id]
+	definition, ok := index.items[id]
 	return definition, ok
 }

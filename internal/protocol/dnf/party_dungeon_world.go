@@ -40,6 +40,8 @@ type partyDungeonMonsterState struct {
 	roomMonster
 	definition      shared.MonsterDefinition
 	definitionKnown bool
+	authoredCombat  shared.MonsterCombatStats
+	combatKnown     bool
 	state           byte
 	stateData       []byte
 	stateAt         time.Time
@@ -68,6 +70,13 @@ func (world *partyDungeonWorld) loadRoomMonsters(body []byte) int {
 		actor := world.actors[ref]
 		definition, known := shared.MonsterDefinitionForID(monster.mobIndex)
 		actor.monster = &partyDungeonMonsterState{roomMonster: monster, definition: definition, definitionKnown: known}
+		if known && !monster.champion {
+			actor.monster.authoredCombat, actor.monster.combatKnown = definition.AuthoredCombatStats(int(monster.level))
+		}
+		if partyDebugEnabled() {
+			stats := actor.monster.authoredCombat
+			foundationlog.Robotf("[PARTY_MONSTER_COMBAT] ref=%x definition=%d level=%d champion=%t authored_known=%t strength=%d intelligence=%d physical_attack=%d physical_defense=%d magical_attack=%d magical_defense=%d\n", ref, monster.mobIndex, monster.level, monster.champion, actor.monster.combatKnown, stats.Strength, stats.Intelligence, stats.PhysicalAttack, stats.PhysicalDefense, stats.MagicalAttack, stats.MagicalDefense)
+		}
 		world.actors[ref] = actor
 	}
 	return len(monsters)

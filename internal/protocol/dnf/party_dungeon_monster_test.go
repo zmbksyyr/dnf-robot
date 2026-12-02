@@ -9,7 +9,10 @@ import (
 )
 
 func TestRoomMonsterIdentitySurvivesPeerStatesAndExpiresWithRoom(t *testing.T) {
-	shared.SetMonsterDefinitions([]shared.MonsterDefinition{{ID: 19, Motions: []shared.MonsterMotion{{Animation: "goblin/attack1.ani", Known: true}}}})
+	shared.SetMonsterCatalog([]shared.MonsterDefinition{{ID: 19,
+		Combat:  &shared.MonsterCombatDefinition{Percent: [6]float32{100, 100, 90, 90, 90, 90}},
+		Motions: []shared.MonsterMotion{{Animation: "goblin/attack1.ani", Known: true}}}},
+		[][24]int32{{1, 5, 5, 5, 5, 51, 45, 11, 14, 11, 14}})
 	t.Cleanup(func() { shared.SetMonsterDefinitions(nil) })
 	r := &RobotVo{State: StateRun, Cipher: newPartyTestCipher(t), Conn: &captureSessionConn{}}
 	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, mustPartyHex(t, capturedRoomBody)))
@@ -17,6 +20,9 @@ func TestRoomMonsterIdentitySurvivesPeerStatesAndExpiresWithRoom(t *testing.T) {
 	actor := r.partyDungeonWorld.actors[first]
 	if actor.monster == nil || actor.monster.mobIndex != 19 || actor.monster.level != 1 || !actor.monster.definitionKnown || actor.position.known != 0 || actor.hpKnown {
 		t.Fatalf("room did not bind definition independently of motion/resources: %+v", actor)
+	}
+	if !actor.monster.combatKnown || actor.monster.authoredCombat.PhysicalAttack != 9 || actor.monster.authoredCombat.Strength != 5 {
+		t.Fatalf("room identity did not bind authored combat: %+v", actor.monster)
 	}
 	if monster := r.partyDungeonWorld.actors[second].monster; monster == nil || monster.definitionKnown || monster.mobIndex != 20 {
 		t.Fatalf("missing catalog entry must retain identity: %+v", monster)
@@ -43,7 +49,7 @@ func TestRoomMonsterIdentitySurvivesPeerStatesAndExpiresWithRoom(t *testing.T) {
 	next[13+12] = 73
 	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, next))
 	actor = r.partyDungeonWorld.actors[first]
-	if actor.monster.mobIndex != 70001 || actor.monster.level != 73 || actor.monster.definitionKnown || !actor.monster.stateAt.IsZero() || actor.position.known != 0 || actor.hpKnown {
+	if actor.monster.mobIndex != 70001 || actor.monster.level != 73 || actor.monster.definitionKnown || actor.monster.combatKnown || !actor.monster.stateAt.IsZero() || actor.position.known != 0 || actor.hpKnown {
 		t.Fatalf("reused room reference inherited previous definition/state: %+v", actor)
 	}
 	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, padPartyBlock(mustPartyHex(t, "000100ccc3e84900000000ff"))))
