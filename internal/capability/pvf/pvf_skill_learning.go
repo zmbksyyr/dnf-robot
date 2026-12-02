@@ -34,6 +34,11 @@ func extractSkillLearningDefinitions(archive *pvfArchive) []shared.SkillLearning
 				continue
 			}
 			text := archive.text("skill/" + skill.Path)
+			// Guild skills are granted by guild membership and its learned
+			// levels, rather than the new character's ordinary skill tree.
+			if len(pvfTagInts(text, "purchase gsp")) > 0 {
+				continue
+			}
 			maximum := pvfTagInts(text, "maximum level")
 			if len(maximum) != 1 || maximum[0] <= 0 {
 				continue

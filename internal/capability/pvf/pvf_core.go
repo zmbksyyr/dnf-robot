@@ -29,8 +29,8 @@ type pvfManifest struct {
 	Runtime           interface{} `json:"runtime,omitempty"`
 }
 
-// Version 35 preserves equipment's runtime character-item eligibility check.
-const pvfExportVersion = 35
+// Version 36 excludes guild-managed skills from new-character learning.
+const pvfExportVersion = 36
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16
