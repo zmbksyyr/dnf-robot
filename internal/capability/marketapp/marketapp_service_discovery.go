@@ -40,9 +40,13 @@ func (a *App) discoverMarketServiceLaunch(name, preferredRoot string) (marketSer
 		homeRoot = defaultServiceHomeRoot
 	}
 	launch, err := serviceinit.DiscoverLaunch(name, preferredRoot, runScript, homeRoot)
+	bin := launch.Bin
+	if bin != "" && !filepath.IsAbs(bin) {
+		bin = filepath.Join(launch.Dir, bin)
+	}
 	return marketServiceLaunch{
 		dir:    launch.Dir,
-		bin:    launch.Bin,
+		bin:    bin,
 		args:   append([]string(nil), launch.Args...),
 		source: launch.Source,
 	}, err

@@ -10,6 +10,37 @@ import (
 	"testing"
 )
 
+func TestRelativeMarketServiceImageUsesItsServiceDirectory(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "auction")
+	imagePath := filepath.Join(dir, "df_auction_r")
+	image, err := os.ReadFile("/bin/sleep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "cfg"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(imagePath, image, 0700); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteServiceFile(t, filepath.Join(dir, "cfg", "auction_siroco.cfg"))
+	cmd := exec.Command(imagePath, "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	app := &App{serviceRoot: root, serviceRunScript: filepath.Join(root, "missing-run"),
+		serviceHomeRoot: filepath.Join(root, "missing-home")}
+	service := app.marketServiceSpecs()[0]
+	if service.launchErr != nil {
+		t.Fatal(service.launchErr)
+	}
+	if got := marketServicePID(service.bin); got != cmd.Process.Pid {
+		t.Fatalf("service image %q in %q matched pid %d, want %d", service.bin, service.dir, got, cmd.Process.Pid)
+	}
+}
+
 func TestMarketServiceMatchesImageAndStopsOnlyOwnedProcess(t *testing.T) {
 	image, err := os.ReadFile("/bin/sleep")
 	if err != nil {

@@ -114,7 +114,7 @@ func TestMarketServiceLaunchUsesRunScriptArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if launch.dir != auctionDir || launch.bin != "./df_auction_r" {
+	if launch.dir != auctionDir || launch.bin != filepath.Join(auctionDir, "df_auction_r") {
 		t.Fatalf("launch=%+v", launch)
 	}
 	if got := strings.Join(launch.args, " "); got != "./cfg/auction_siroco.cfg start ./df_auction_r" {
