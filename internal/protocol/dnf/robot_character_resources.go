@@ -5,14 +5,15 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	foundationlog "robot/internal/foundation/log"
 	"robot/internal/shared"
 )
 
-// Dungeon packets and committed payments update current resources. Supported
-// ordinary logins also reconstruct the native local initialization; incomplete
-// equipment projections cannot initialize current HP/MP.
+// Current resources retain peer updates, committed payments and Robot recovery.
+// Existing login projections may provide a baseline; simple simulation supports
+// other jobs without requiring a complete client equipment/passive model.
 type characterResourcePool struct {
 	hp, mp                      int32
 	equipmentHP                 int32
@@ -55,6 +56,7 @@ type characterResourcePool struct {
 	equipmentLevel          characterLevelInfo
 	equipmentJob            int
 	syncPending             bool
+	nextRecoveryAt          time.Time
 }
 
 func (r *RobotVo) initializeCharacterResourcesUnsafe() {

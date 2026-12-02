@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestObservedResourcesAreAuthoritativeAndNoSyntheticRecovery(t *testing.T) {
+func TestObservedResourcesAreRetainedWithoutInventingUnknownMaxima(t *testing.T) {
 	now := time.Unix(100, 0)
 	r, self, _ := basicAttackTestRobot(t, now)
 	r.partyDungeonWorld.observe(buildPartyResourceBody(12, r.partySelfPeer.uniqueID, 180), now)
@@ -37,6 +37,91 @@ func TestObservedResourcesAreAuthoritativeAndNoSyntheticRecovery(t *testing.T) {
 	r.flushPartyResourcesUnsafe(nil, now.Add(101*time.Second))
 	if r.characterResources.hp != 123 {
 		t.Fatalf("idle flush synthesized HP recovery: %+v", r.characterResources)
+	}
+}
+
+func TestSimpleRecoveryUsesElapsedTicksCapsAndKeepsPendingSync(t *testing.T) {
+	now := time.Now()
+	r, self, _ := basicAttackTestRobot(t, now)
+	r.characterBaseInfo.known = true
+	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[:4], 2000)
+	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[4:8], 1000)
+	r.seedPartyResourcesUnsafe()
+	r.partyDungeonWorld.observe(buildPartyResourceBody(12, r.partySelfPeer.uniqueID, 180), now)
+	r.partyDungeonWorld.observe(buildPartyResourceBody(13, r.partySelfPeer.uniqueID, 70), now)
+	r.rememberPartyResourcesUnsafe()
+	sender, receiver := comboTestTransport(t, r)
+	r.flushPartyResourcesUnsafe(sender, now)
+	buffer := make([]byte, 4096)
+	receiver.SetReadDeadline(time.Now().Add(time.Second))
+	if _, _, err := receiver.ReadFromUDP(buffer); err != nil {
+		t.Fatal(err)
+	}
+	// A failed send retains the actual recovery for later synchronization.
+	sender.Close()
+	r.flushPartyResourcesUnsafe(sender, now.Add(time.Second))
+	if p := r.characterResources; p.hp != 182 || p.mp != 72 || !p.syncPending {
+		t.Fatalf("recovery was lost or failed sync was cleared: %+v", p)
+	}
+	r.flushPartyResourcesUnsafe(sender, now.Add(1100*time.Millisecond))
+	if r.characterResources.hp != 182 || r.characterResources.mp != 72 {
+		t.Fatal("repeated tick recovered twice")
+	}
+	sender, receiver = comboTestTransport(t, r)
+	r.flushPartyResourcesUnsafe(sender, now.Add(4*time.Second))
+	receiver.SetReadDeadline(time.Now().Add(time.Second))
+	n, _, err := receiver.ReadFromUDP(buffer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies, ok := partyDungeonFrameBodies(buffer[:n])
+	if !ok || len(bodies) != 2 {
+		t.Fatalf("missing resource synchronization: %x", buffer[:n])
+	}
+	remote := partyDungeonWorld{}
+	for _, body := range bodies {
+		remote.observe(body, now)
+	}
+	if actor := remote.actors[self]; actor.hp != 184 || actor.mp != 74 || r.partyDungeonWorld.actors[self].hp != actor.hp || r.characterResources.syncPending {
+		t.Fatalf("delayed tick accumulated or local/peer differ: %+v", actor)
+	}
+	r.partyDungeonWorld.observe(buildPartyResourceBody(12, r.partySelfPeer.uniqueID, 199), now)
+	r.partyDungeonWorld.observe(buildPartyResourceBody(13, r.partySelfPeer.uniqueID, 99), now)
+	r.rememberPartyResourcesUnsafe()
+	r.flushPartyResourcesUnsafe(sender, now.Add(5*time.Second))
+	if p := r.characterResources; p.hp != 200 || p.mp != 100 {
+		t.Fatalf("recovery exceeded maxima: %+v", p)
+	}
+}
+
+func TestSimpleRecoveryPausesForLoadingInactivityAndDeath(t *testing.T) {
+	for _, condition := range []string{"loading", "inactive", "dead"} {
+		t.Run(condition, func(t *testing.T) {
+			now := time.Now()
+			r, self, _ := basicAttackTestRobot(t, now)
+			r.characterBaseInfo.known = true
+			binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[:4], 2000)
+			binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[4:8], 1000)
+			r.seedPartyResourcesUnsafe()
+			r.partyDungeonWorld.observe(buildPartyResourceBody(12, r.partySelfPeer.uniqueID, 180), now)
+			r.partyDungeonWorld.observe(buildPartyResourceBody(13, r.partySelfPeer.uniqueID, 70), now)
+			r.rememberPartyResourcesUnsafe()
+			r.characterResources.nextRecoveryAt = now
+			switch condition {
+			case "loading":
+				r.partyDungeonLoading = true
+			case "inactive":
+				r.partyDungeonLastAt = now.Add(-partyDungeonActivityTimeout - time.Second)
+			case "dead":
+				r.partyDungeonWorld.observe(buildPartyResourceBody(12, r.partySelfPeer.uniqueID, 0), now)
+				r.rememberPartyResourcesUnsafe()
+			}
+			previousHP := r.characterResources.hp
+			r.flushPartyResourcesUnsafe(nil, now.Add(time.Second))
+			if p := r.characterResources; p.hp != previousHP || p.mp != 70 || r.partyDungeonWorld.actors[self].hp != previousHP {
+				t.Fatalf("%s recovered resources: %+v", condition, p)
+			}
+		})
 	}
 }
 

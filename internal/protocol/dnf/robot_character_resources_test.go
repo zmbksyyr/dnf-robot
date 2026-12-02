@@ -234,16 +234,17 @@ func TestCharacterResourcePoolDoesNotInventMissingEquipment(t *testing.T) {
 	}
 }
 
-func TestPostLoginUnknownSkillInputsDoNotCast(t *testing.T) {
+func TestSimplePaymentRequiresCurrentMPWithoutClientModifierInputs(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		candidate partySkillCandidate
 		mpKnown   bool
+		cost      int32
 	}{
-		{"missing base table", partySkillCandidate{mpRules: shared.SkillMPRules{Known: true}}, true},
-		{"unknown definition rules", partySkillCandidate{baseMPByLevel: []int{6}}, true},
-		{"unknown current MP", partySkillCandidate{baseMPByLevel: []int{6}, mpRules: shared.SkillMPRules{Known: true}}, false},
-		{"command discount with missing equipment", partySkillCandidate{baseMPByLevel: []int{6}, mpRules: shared.SkillMPRules{Known: true, CommandReductionPermille: 20}}, true},
+		{"missing base table", partySkillCandidate{mpRules: shared.SkillMPRules{Known: true}}, true, 1},
+		{"unknown definition rules", partySkillCandidate{baseMPByLevel: []int{6}}, true, 6},
+		{"unknown current MP", partySkillCandidate{baseMPByLevel: []int{6}, mpRules: shared.SkillMPRules{Known: true}}, false, 0},
+		{"command discount with missing equipment", partySkillCandidate{baseMPByLevel: []int{6}, mpRules: shared.SkillMPRules{Known: true, CommandReductionPermille: 20}}, true, 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			now := time.Now()
@@ -255,18 +256,18 @@ func TestPostLoginUnknownSkillInputsDoNotCast(t *testing.T) {
 			candidate := tc.candidate
 			candidate.skillIndex, candidate.state, candidate.level, candidate.itemCostFree = 46, 28, 1, true
 			r.partySkillCandidates = []partySkillCandidate{candidate}
-			if _, ready := r.nextPartySkillCandidateUnsafe(now); ready {
-				t.Fatal("selected a skill with unknown payment inputs")
+			if _, ready := r.nextPartySkillCandidateUnsafe(now); ready != tc.mpKnown {
+				t.Fatalf("selection depends on client modifiers instead of current MP: ready=%t", ready)
 			}
 			sender, _ := comboTestTransport(t, r)
-			if r.sendPartySkillCastUnsafe(sender, now, candidate) || r.partyDungeonWorld.actors[self].mp != 77 {
-				t.Fatal("unknown payment was sent or changed MP")
+			if sent := r.sendPartySkillCastUnsafe(sender, now, candidate); sent != tc.mpKnown || r.partyDungeonWorld.actors[self].mp != 77-tc.cost {
+				t.Fatalf("simple payment or unknown MP gate incorrect: sent=%t mp=%d", sent, r.partyDungeonWorld.actors[self].mp)
 			}
 		})
 	}
 }
 
-func TestWeaponReducedCostIsUsedForSkillAndStateSelection(t *testing.T) {
+func TestSimplePaymentUsesBaseCostForAllSkillStatesDespiteWeaponModifiers(t *testing.T) {
 	setSwordmanWeaponResourceTestDefinition(t)
 	now := time.Now()
 	r, self, _ := basicAttackTestRobot(t, now)
@@ -285,24 +286,17 @@ func TestWeaponReducedCostIsUsedForSkillAndStateSelection(t *testing.T) {
 		{skillIndex: 46, state: 28, level: 1, itemCostFree: true, baseMPByLevel: []int{6}, mpRules: shared.SkillMPRules{Known: true, WeaponEffect: 1}},
 		{skillIndex: 46, state: 29, level: 1, itemCostFree: true, baseMPByLevel: []int{6}, mpRules: shared.SkillMPRules{Known: true}},
 	}
-	for range 20 {
-		chosen, ready := r.nextPartySkillCandidateUnsafe(now)
-		if !ready || chosen.state != 28 {
-			t.Fatalf("state selection disagrees with reduced cost: %+v ready=%t", chosen, ready)
-		}
+	if chosen, ready := r.nextPartySkillCandidateUnsafe(now); ready {
+		t.Fatalf("client weapon reduction changed Robot's own payment: %+v", chosen)
+	}
+	actor.mp = 6
+	r.partyDungeonWorld.actors[self] = actor
+	if _, ready := r.nextPartySkillCandidateUnsafe(now); !ready {
+		t.Fatal("base cost did not permit the skill")
 	}
 	sender, _ := comboTestTransport(t, r)
 	if !r.sendPartySkillCastUnsafe(sender, now, r.partySkillCandidates[0]) || r.partyDungeonWorld.actors[self].mp != 0 {
-		t.Fatal("affordable reduced-cost cast did not spend exactly five MP")
-	}
-	// An equipment refresh must not retain the old weapon's reduction.
-	r.characterBaseInfo.equipment.slots[10] = ""
-	if cost, known := r.partySkillMPCostUnsafe(r.partySkillCandidates[0]); !known || cost != 6 {
-		t.Fatalf("unarmed cost=%d known=%t, want 6/true", cost, known)
-	}
-	r.partySkillJob = 8
-	if _, known := r.partySkillMPCostUnsafe(r.partySkillCandidates[0]); known {
-		t.Fatal("swordman weapon rates were reused for another job")
+		t.Fatal("base-cost cast did not spend exactly six MP")
 	}
 }
 

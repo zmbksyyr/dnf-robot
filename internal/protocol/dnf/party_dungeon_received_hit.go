@@ -38,19 +38,18 @@ func (r *RobotVo) initializeSimulatedResourcesUnsafe() {
 	foundationlog.Robotf("[PARTY_RESOURCE_SIMULATION] uid=%d hp=%d mp=%d max_hp=%d max_mp=%d\n", r.UID, p.hp, p.mp, hp, mp)
 }
 
-// Prefer resolved costs; incomplete client-specific modifiers must not prevent
-// ordinary visual combat. This fallback spends the authored base cost, or 2% MP.
+// Robot owns a simple payment rule: the authored base cost, or 2% maximum MP.
+// Equipment/passive emulation is not a prerequisite for ordinary visual combat.
 func (r *RobotVo) partySkillPaymentCostUnsafe(candidate partySkillCandidate) (int32, bool) {
-	if cost, known := r.partySkillMPCostUnsafe(candidate); known {
-		return cost, true
-	}
 	p := &r.characterResources
-	if !p.loginInitialized && !p.simulationInitialized && !p.mpObserved {
-		return 0, false
+	actor := r.partyDungeonWorld.actors[partyDungeonPlayerReference(r.partySelfPeer.uniqueID)]
+	if !p.loginInitialized && !p.simulationInitialized && !p.mpObserved && !actor.mpKnown {
+		// Before USERINFO, keep action-only protocol traffic without inventing MP.
+		return 0, !r.characterBaseInfo.known
 	}
 	if len(candidate.baseMPByLevel) > 0 {
 		level := min(max(candidate.level, 1), len(candidate.baseMPByLevel))
-		return max(0, int32(candidate.baseMPByLevel[level-1])), true
+		return int32(min(max(0, candidate.baseMPByLevel[level-1]), math.MaxInt32)), true
 	}
 	return max(1, p.maxMP/50), true
 }
