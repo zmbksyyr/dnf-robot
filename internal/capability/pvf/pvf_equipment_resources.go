@@ -51,7 +51,10 @@ func equipmentResources(body string) *shared.EquipmentResources {
 			}
 			out.Options = append(out.Options, shared.ResourceStats{})
 			if i+2 < len(tokens) {
-				resourceStat(&out.Options[len(out.Options)-1], token.text, tokens[i+2])
+				option := &out.Options[len(out.Options)-1]
+				tag := strings.ReplaceAll(token.text, "_", " ")
+				resourceStat(option, tag, tokens[i+2])
+				avatarCombatStat(option, tag, tokens[i+1], tokens[i+2])
 			}
 			continue
 		}
@@ -103,6 +106,39 @@ func equipmentResources(body string) *shared.EquipmentResources {
 	out.HP, out.MP, out.Vitality, out.Spirit = base.HP, base.MP, base.Vitality, base.Spirit
 	out.HPRate, out.MPRate = base.HPRate, base.MPRate
 	return out
+}
+
+func avatarCombatStat(out *shared.ResourceStats, tag string, mode, token pvfDefinitionToken) {
+	var flat *int
+	var reduction *float32
+	switch tag {
+	case "[equipment physical attack]":
+		flat = &out.Combat.PhysicalAttack
+	case "[equipment physical defense]":
+		flat = &out.Combat.PhysicalDefense
+	case "[equipment magical attack]":
+		flat = &out.Combat.MagicalAttack
+	case "[equipment magical defense]":
+		flat = &out.Combat.MagicalDefense
+	case "[physical absolute defense]":
+		reduction = &out.Reduction.PhysicalPercent
+	case "[magical absolute defense]":
+		reduction = &out.Reduction.MagicalPercent
+	default:
+		return
+	}
+	value, known := reinforcementNumber(token)
+	if !known || mode.kind != 7 || mode.text != "+" {
+		out.CombatUnknown = true
+		return
+	}
+	if flat != nil {
+		*flat += int(value)
+	} else {
+		// Skin's ABSOLUTE DEFENSE '+' adds a percentage to native bank+480/
+		// 4a4, independently of armor/accessory reinforcement's fixed terms.
+		*reduction += value
+	}
 }
 
 // Native 0x1310810 reads 34 integers per row: item ID followed by 33 old

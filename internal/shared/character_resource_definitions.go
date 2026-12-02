@@ -31,6 +31,7 @@ type CharacterResourceDefinitions struct {
 	EquipmentPartSetsKnown   bool                         `json:"equipment_part_sets_known"`
 	EquipmentPartSets        []EquipmentPartSetResources  `json:"equipment_part_sets,omitempty"`
 	DamageFormula            *DamageFormulaConstants      `json:"damage_formula,omitempty"`
+	Reinforcement            *EquipmentReinforcement      `json:"reinforcement,omitempty"`
 }
 
 // ResourceBonus contains only HP/MP and the primary attributes that feed them.
@@ -52,6 +53,7 @@ type characterResourceDefinitionsSnapshot struct {
 	partSetsKnown      bool
 	partSets           map[int]EquipmentPartSetResources
 	damageFormula      *DamageFormulaConstants
+	reinforcement      *EquipmentReinforcement
 }
 
 var characterResourceDefinitions atomic.Pointer[characterResourceDefinitionsSnapshot]
@@ -69,6 +71,9 @@ func SetCharacterResourceDefinitions(definitions *CharacterResourceDefinitions) 
 		return fmt.Errorf("unsupported character resource catalog version %d", definitions.Version)
 	}
 	snapshot := &characterResourceDefinitionsSnapshot{defaultKnown: definitions.TitlebookDefaultKnown, weapons: make(map[int][][4]float32)}
+	if err := snapshot.setReinforcement(definitions.Reinforcement); err != nil {
+		return err
+	}
 	if definitions.DamageFormula != nil {
 		constants := *definitions.DamageFormula
 		for _, value := range constants {

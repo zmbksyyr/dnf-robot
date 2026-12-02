@@ -34,6 +34,11 @@ func TestEquippedCreatureEggAppliesOwnNativeResourceBank(t *testing.T) {
 func TestArmorMasteryProjectionMatchesCapturedBankAndUsesEquipmentEligibility(t *testing.T) {
 	definitions := shared.CharacterResourceDefinitions{Version: 1, TitlebookDefaultKnown: true,
 		ArmorMasteries: []shared.CharacterArmorMastery{{Job: 0, Skill: 185, Static: []int32{10, 5, 0, 0, 0, 0, 0, 0, 0, 50, 100, 50, 0, 20, 200, 100}}}}
+	definitions.DamageFormula = &shared.DamageFormulaConstants{22: 5, 23: 5, 0: 250, 2: 200}
+	definitions.Reinforcement = &shared.EquipmentReinforcement{Level: [4]float32{8, 8, 8, 24}, Rarity: [6]float32{.4, .7, 1, 1.25, 1.5, 1.1}, Rows: make([][17]float32, 10)}
+	for i, value := range map[int]float32{7: 1.1, 8: 1.285, 9: 1.465, 10: 1.835} {
+		definitions.Reinforcement.Rows[i-1][1] = value
+	}
 	if err := shared.SetCharacterResourceDefinitions(&definitions); err != nil {
 		t.Fatal(err)
 	}
@@ -54,15 +59,44 @@ func TestArmorMasteryProjectionMatchesCapturedBankAndUsesEquipmentEligibility(t 
 		binary.LittleEndian.PutUint16(record[10:12], 1)
 		r.characterBaseInfo.equipment.slots[slot] = string(record)
 		res := &shared.EquipmentResources{}
+		res.Combat[0].PhysicalDefense = []int{591, 380, 474, 327, 206}[i]
 		if i == 0 {
 			res.MPRate = .05
 		}
 		items = append(items, shared.EquipmentCatalogItem{ID: id, Level: 20, Grade: 22, Rarity: 2, SubType: 1, Durability: 20, Resources: res})
 	}
+	// Captured avatars: two selected 660 magical-defense options and skin's
+	// selected 3.5 physical reduction explain the native bank's remaining terms.
+	items[0].Resources.Combat[0].MagicalDefense = 2499
+	for _, slot := range []int{2, 6, 8} {
+		id := 9500 + slot
+		record := make([]byte, 27)
+		record[0] = byte(slot)
+		binary.LittleEndian.PutUint32(record[1:5], uint32(id))
+		binary.LittleEndian.PutUint32(record[16:20], 1)
+		r.characterBaseInfo.equipment.slots[slot] = string(record)
+		options := []shared.ResourceStats{{Combat: shared.EquipmentCombatStats{MagicalDefense: 660}}, {}}
+		if slot == 8 {
+			options = []shared.ResourceStats{{Reduction: shared.EquipmentDamageReduction{PhysicalPercent: 3.5}}, {Reduction: shared.EquipmentDamageReduction{MagicalPercent: 3.5}}}
+		}
+		items = append(items, shared.EquipmentCatalogItem{ID: id, Resources: &shared.EquipmentResources{Options: options}})
+	}
 	shared.SetResourceEquipment(items)
 	r.initializeCharacterResourcesUnsafe()
 	if p := r.characterResources; !p.armorMasteryKnown || p.definitionHP != 809 || p.definitionMP != 525 || p.hpObserved || p.mpObserved {
 		t.Fatalf("captured mastery projection=%+v", p)
+	}
+	if p := r.characterResources; !p.equipmentCombatKnown || !p.equipmentReductionKnown || p.equipmentReduction.PhysicalFlat != 23 || p.equipmentReduction.PhysicalPercent != 3.5 || p.definitionCombat.PhysicalDefense != 2188 || p.definitionCombat.MagicalDefense != 4249 {
+		t.Fatalf("captured reinforcement and final vitality term=%+v", p)
+	}
+	for _, slot := range []int{2, 8} {
+		record := []byte(r.characterBaseInfo.equipment.slots[slot])
+		binary.LittleEndian.PutUint32(record[16:20], 2)
+		r.characterBaseInfo.equipment.slots[slot] = string(record)
+	}
+	r.initializeCharacterResourcesUnsafe()
+	if p := r.characterResources; p.definitionCombat.MagicalDefense != 3589 || p.equipmentReduction.PhysicalPercent != 0 || p.equipmentReduction.MagicalPercent != 3.5 {
+		t.Fatalf("avatar selection retained previous combat option: %+v", p)
 	}
 	// A broken coat contributes neither ordinary attributes nor mastery weight.
 	record := []byte(r.characterBaseInfo.equipment.slots[12])
@@ -71,6 +105,9 @@ func TestArmorMasteryProjectionMatchesCapturedBankAndUsesEquipmentEligibility(t 
 	r.initializeCharacterResourcesUnsafe()
 	if p := r.characterResources; p.definitionHP >= 809 || p.definitionMP >= 525 || p.hpObserved || p.mpObserved {
 		t.Fatalf("inactive armor retained mastery: %+v", p)
+	}
+	if p := r.characterResources; p.equipmentReduction.PhysicalFlat != 18 || p.definitionCombat.PhysicalDefense != 1597 {
+		t.Fatalf("inactive armor retained defense or reinforcement: %+v", p)
 	}
 }
 

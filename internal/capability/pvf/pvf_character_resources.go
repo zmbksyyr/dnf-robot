@@ -33,6 +33,7 @@ func loadCharacterResourceCatalog(path string) error {
 func extractCharacterResources(archive *pvfArchive) shared.CharacterResourceDefinitions {
 	out := shared.CharacterResourceDefinitions{Version: 1}
 	out.DamageFormula = extractDamageFormula(archive)
+	out.Reinforcement = extractReinforcement(archive)
 	out.SubweaponMasteries = extractSubweaponMasteries(archive)
 	out.ArmorMasteries = extractArmorMasteries(archive)
 	out.EquipmentPartSets, out.EquipmentPartSetsKnown = extractEquipmentPartSets(archive)

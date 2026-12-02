@@ -36,11 +36,16 @@ type characterResourcePool struct {
 	weaponType                  int
 	weaponTypeKnown             bool
 	equipmentComplete           bool
-	// Qualified ordinary equipment prefix only. Reinforcement, enchants and
-	// actor effects must be applied before this can become a final combat bank.
-	equipmentCombat      shared.EquipmentCombatStats
-	equipmentCombatKnown bool
-	equipmentSkillMP     [26][]shared.EquipmentSkillMP
+	// Qualified equipment and selected avatar abilities. Attack reinforcement,
+	// enchants and actor effects still need their respective bank passes.
+	equipmentCombat         shared.EquipmentCombatStats
+	equipmentCombatKnown    bool
+	equipmentReduction      shared.EquipmentDamageReduction
+	equipmentReductionKnown bool
+	// Final primary-stat terms applied to the equipment defense prefix. Actor
+	// passives, enchants and runtime effects still belong to later bank passes.
+	definitionCombat shared.EquipmentCombatStats
+	equipmentSkillMP [26][]shared.EquipmentSkillMP
 	// A part-set's exact suffix count selects the secondary definition for
 	// this slot. Native payment visits primary then secondary in each slot.
 	equipmentPartSetSkillMP [26][]shared.EquipmentSkillMP
@@ -61,6 +66,8 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	}
 	pool.equipmentComplete, pool.weaponTypeKnown = false, false
 	pool.equipmentCombat, pool.equipmentCombatKnown = shared.EquipmentCombatStats{}, false
+	pool.equipmentReduction, pool.equipmentReductionKnown = shared.EquipmentDamageReduction{}, false
+	pool.definitionCombat = shared.EquipmentCombatStats{}
 	pool.titlebookDefaultKnown = false
 	pool.titlebookCollectionKnown = false
 	pool.armorMasteryKnown = false
@@ -89,6 +96,8 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	armorInputsKnown := true
 	var combat shared.EquipmentCombatStats
 	combatKnown := true
+	var reduction shared.EquipmentDamageReduction
+	reductionKnown := true
 	add := func(stat shared.ResourceStats) {
 		hp += stat.HP
 		mp += stat.MP
@@ -96,6 +105,16 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		spirit += stat.Spirit
 		hpRate += stat.HPRate
 		mpRate += stat.MPRate
+		combatKnown = combatKnown && !stat.CombatUnknown
+		combat.PhysicalAttack += stat.Combat.PhysicalAttack
+		combat.PhysicalDefense += stat.Combat.PhysicalDefense
+		combat.MagicalAttack += stat.Combat.MagicalAttack
+		combat.MagicalDefense += stat.Combat.MagicalDefense
+		reductionKnown = reductionKnown && !stat.CombatUnknown
+		reduction.PhysicalFlat += stat.Reduction.PhysicalFlat
+		reduction.MagicalFlat += stat.Reduction.MagicalFlat
+		reduction.PhysicalPercent += stat.Reduction.PhysicalPercent
+		reduction.MagicalPercent += stat.Reduction.MagicalPercent
 	}
 	for slot, record := range info.equipment.slots {
 		id := int(info.equipment.itemID(slot))
@@ -184,6 +203,13 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		combat.PhysicalDefense += instance.Combat.PhysicalDefense
 		combat.MagicalAttack += instance.Combat.MagicalAttack
 		combat.MagicalDefense += instance.Combat.MagicalDefense
+		upgrade, upgradeKnown := info.equipment.nativeUpgradeValue(slot)
+		bonus, bonusKnown := item.ReinforcementDefense(slot, int(upgrade))
+		reductionKnown = reductionKnown && bonusKnown && (slot < 12 || slot > 19 || upgradeKnown)
+		reduction.PhysicalFlat += bonus.PhysicalFlat
+		reduction.MagicalFlat += bonus.MagicalFlat
+		reduction.PhysicalPercent += bonus.PhysicalPercent
+		reduction.MagicalPercent += bonus.MagicalPercent
 		if slot < 10 && len(res.Options) > 0 {
 			// Avatars use the enchant DWORD for their one-based selected
 			// ability. A malformed record cannot be treated as option zero.
@@ -283,6 +309,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	pool.weaponType, pool.weaponTypeKnown = weaponType, true
 	pool.equipmentComplete = true
 	pool.equipmentCombat, pool.equipmentCombatKnown = combat, combatKnown
+	pool.equipmentReduction, pool.equipmentReductionKnown = reduction, reductionKnown
 	pool.equipmentSource, pool.equipmentLevel, pool.equipmentJob = info, r.characterLevel, r.partySkillJob
 	pool.definitionGeneration = generation
 	pool.definitionTitlebookRevision = pool.titlebook.revision
@@ -336,12 +363,18 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		spi += int(mastery.Spirit)
 		finalVit := max(0, int32(float32(vit)*vitMultiplier))
 		finalSpi := max(0, int32(float32(spi)*spiMultiplier))
+		if constants, known := shared.CharacterDamageFormula(); known {
+			pool.definitionCombat = combat
+			pool.definitionCombat.PhysicalDefense += int(float32(float32(finalVit) * constants[22]))
+			pool.definitionCombat.MagicalDefense += int(float32(float32(finalSpi) * constants[23]))
+		}
 		finalHPRate := hpMultiplier + float32(float32(finalVit)/250)
 		finalMPRate := mpMultiplier + float32(float32(finalSpi)/250)
 		pool.definitionHP = max(1, int32(float32(definitionHP)*finalHPRate))
 		pool.definitionMP = max(1, int32(float32(definitionMP)*finalMPRate))
 	}
 	r.initializeLoginResourcesUnsafe()
+	foundationlog.Robotf("[CHARACTER_COMBAT_DEFENSE] uid=%d cid=%d equipment_known=%t reduction_known=%t equipment_physical=%d equipment_magical=%d projected_physical=%d projected_magical=%d physical_flat=%d magical_flat=%d physical_percent=%g magical_percent=%g\n", r.UID, r.CID, pool.equipmentCombatKnown, pool.equipmentReductionKnown, combat.PhysicalDefense, combat.MagicalDefense, pool.definitionCombat.PhysicalDefense, pool.definitionCombat.MagicalDefense, reduction.PhysicalFlat, reduction.MagicalFlat, reduction.PhysicalPercent, reduction.MagicalPercent)
 	foundationlog.Robotf("[CHARACTER_RESOURCE_EQUIPMENT] uid=%d cid=%d source=pvf_equipment hp=%d mp=%d vitality=%d spirit=%d hp_rate=%g mp_rate=%g weapon_type=%d mp_regen=%d mp_regen_known=%t titlebook_default_known=%t titlebook_collection_known=%t armor_mastery_known=%t mastery_hp=%d mastery_mp=%d mastery_vitality=%d mastery_spirit=%d definition_hp=%d definition_mp=%d login_initialized=%t\n", r.UID, r.CID, maxHP, maxMP, vitality, spirit, hpRate, mpRate, weaponType, regen, regenKnown, pool.titlebookDefaultKnown, pool.titlebookCollectionKnown, pool.armorMasteryKnown, mastery.HP, mastery.MP, mastery.Vitality, mastery.Spirit, pool.definitionHP, pool.definitionMP, pool.loginInitialized)
 }
 

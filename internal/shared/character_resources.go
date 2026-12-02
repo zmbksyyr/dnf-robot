@@ -54,6 +54,10 @@ type ResourceStats struct {
 	Spirit   int     `json:"spirit,omitempty"`
 	HPRate   float32 `json:"hp_rate,omitempty"`
 	MPRate   float32 `json:"mp_rate,omitempty"`
+	// Selected avatar abilities share the ordinary resource selection index.
+	Combat        EquipmentCombatStats     `json:"combat,omitempty"`
+	Reduction     EquipmentDamageReduction `json:"reduction,omitempty"`
+	CombatUnknown bool                     `json:"combat_unknown,omitempty"`
 }
 
 type EquipmentResourceSet struct {

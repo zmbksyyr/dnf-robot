@@ -30,7 +30,7 @@ type pvfManifest struct {
 }
 
 // Version 45 retains both equipment combat modes and the ten-field old-stat mask.
-const pvfExportVersion = 45
+const pvfExportVersion = 46
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16
