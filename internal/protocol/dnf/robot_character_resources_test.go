@@ -23,7 +23,7 @@ func TestArmorMasteryProjectionMatchesCapturedBankAndUsesEquipmentEligibility(t 
 	binary.LittleEndian.PutUint16(r.characterBaseInfo.stats[10:12], 420)
 	binary.LittleEndian.PutUint16(r.characterBaseInfo.stats[14:16], 860)
 	var items []shared.EquipmentCatalogItem
-	for i, upgrade := range []byte{15, 15, 12, 12, 12} {
+	for i, upgrade := range []byte{9, 10, 7, 7, 8} {
 		slot, id := 12+i, 9000+i
 		record := make([]byte, 27)
 		record[0], record[9] = byte(slot), upgrade
@@ -34,7 +34,7 @@ func TestArmorMasteryProjectionMatchesCapturedBankAndUsesEquipmentEligibility(t 
 		if i == 0 {
 			res.MPRate = .05
 		}
-		items = append(items, shared.EquipmentCatalogItem{ID: id, Level: 20, Rarity: 2, SubType: 1, Durability: 20, Resources: res})
+		items = append(items, shared.EquipmentCatalogItem{ID: id, Level: 20, Grade: 22, Rarity: 2, SubType: 1, Durability: 20, Resources: res})
 	}
 	shared.SetResourceEquipment(items)
 	r.initializeCharacterResourcesUnsafe()

@@ -6,6 +6,7 @@ type EquipmentCatalogItem struct {
 	Name2          string              `json:"name2,omitempty"`
 	Path           string              `json:"path,omitempty"`
 	Level          int                 `json:"level"`
+	Grade          int                 `json:"grade"`
 	ItemType       int                 `json:"item_type"`
 	Slot           string              `json:"slot,omitempty"`
 	SetKey         string              `json:"set_key,omitempty"`

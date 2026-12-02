@@ -9,8 +9,8 @@ func TestArmorMasteryCapturedLeatherBank(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = SetCharacterResourceDefinitions(nil) })
 	var weights ArmorMasteryWeights
-	for i, upgrade := range []int{15, 15, 12, 12, 12} {
-		if !weights.Add(12+i, 1, 20, 2, upgrade) {
+	for i, upgrade := range []int{9, 10, 7, 7, 8} {
+		if !weights.Add(12+i, 1, 22, 2, upgrade) {
 			t.Fatal("captured armor rejected")
 		}
 	}

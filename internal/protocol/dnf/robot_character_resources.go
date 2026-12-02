@@ -136,7 +136,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		equipped[id] = true
 		if slot >= 12 && slot <= 16 {
 			upgrade, known := info.equipment.nativeUpgradeValue(slot)
-			armorInputsKnown = armorWeights.Add(slot, item.SubType, item.Level, item.Rarity, int(upgrade)) && known && armorInputsKnown
+			armorInputsKnown = armorWeights.Add(slot, item.SubType, item.Grade, item.Rarity, int(upgrade)) && known && armorInputsKnown
 		}
 		if !item.PartSetIndicesKnown && len(item.PartSetIndices) > 0 {
 			// A present but older/partial declaration cannot be treated as an

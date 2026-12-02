@@ -107,14 +107,15 @@ type ArmorMasteryWeights struct {
 	Weight, Level [5]float32
 }
 
-func (w *ArmorMasteryWeights) Add(slot, armor, level, rarity, upgrade int) bool {
+// The effective level uses PVF [grade], independently of wearing [minimum level].
+func (w *ArmorMasteryWeights) Add(slot, armor, grade, rarity, upgrade int) bool {
 	weights := [...]float32{.30, .20, .25, .15, .10}
 	rarityLevels := [...]int{0, 0, 3, 6, 7, 4}
 	if slot < 12 || slot > 16 || armor < 0 || armor >= 5 || rarity < 0 || rarity >= len(rarityLevels) {
 		return false
 	}
 	weight := weights[slot-12]
-	effective := level + rarityLevels[rarity] + (upgrade&31)/3
+	effective := grade + rarityLevels[rarity] + (upgrade&31)/3
 	w.Weight[armor] = float32(w.Weight[armor] + weight)
 	w.Level[armor] = float32(w.Level[armor] + float32(weight*float32(effective)))
 	return true
