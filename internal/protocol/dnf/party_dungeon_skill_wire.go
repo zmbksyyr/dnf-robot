@@ -126,6 +126,7 @@ func (r *RobotVo) handleLearnedSkillsUnsafe(packet robotInboundPacket) {
 	}
 	r.partySkillLevels = levels
 	r.partySkillInfoKnown = true
+	r.characterResources.equipmentComplete = false
 	learned := 0
 	for _, level := range levels {
 		if level > 0 {

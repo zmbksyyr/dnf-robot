@@ -96,6 +96,11 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		if item.Level > int(r.characterLevel.level) {
 			continue
 		}
+		if skill := item.RequiredSkill; skill > 0 && (skill >= len(r.partySkillLevels) || r.partySkillLevels[skill] == 0) {
+			// An equipped item without its required mastery is inactive in the
+			// original client, including its weapon rate and part-set membership.
+			continue
+		}
 		if len(item.UseJob) > 0 {
 			usable := false
 			for _, job := range item.UseJob {
