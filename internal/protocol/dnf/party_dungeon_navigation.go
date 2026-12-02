@@ -10,6 +10,11 @@ import (
 
 const partyDungeonNavigationInterval = 100 * time.Millisecond
 
+// The real leader's walking motion carries about 122 pixels/second. Use a
+// simple shared walking pace and send its velocity as well as its position;
+// position-only records leave the remote actor sliding in an idle animation.
+const partyDungeonWalkStep = 12
+
 // A remote member entering a gate can move the whole party. Regroup near a
 // stationary leader, keeping clear of the gate they may still be standing in.
 // Once they leave the entry area, close up so ordinary exits remain usable.
@@ -29,6 +34,7 @@ const partyDungeonMoveDiagInterval = 5 * time.Second
 type partyDungeonNavigation struct {
 	nextAt          time.Time
 	active          bool
+	moving          bool
 	leaderEntry     partyDungeonPosition
 	leaderLeftEntry bool
 	// reason records why the last plan did or did not move; it only feeds the
@@ -152,15 +158,15 @@ func (world *partyDungeonWorld) planNavigation(self, leader [4]byte, now time.Ti
 		// Cap the final step at the follow radius as well; a full walking step
 		// from just outside it would still approach the entrance too closely.
 		remaining := distance - followDistance
-		step := math.Min(22, math.Max(4, remaining*0.4))
+		step := math.Min(partyDungeonWalkStep, math.Max(4, remaining*0.4))
 		step = math.Min(step, remaining)
 		dx *= step / distance
 		dy *= step / distance
-	} else if distance > 22 {
+	} else if distance > partyDungeonWalkStep {
 		// Match the bounded walking step used by the real-client movement probe.
 		// Delayed scheduling never accumulates a teleport-sized catch-up step.
-		dx *= 22 / distance
-		dy *= 22 / distance
+		dx *= partyDungeonWalkStep / distance
+		dy *= partyDungeonWalkStep / distance
 	}
 	position.x += float32(dx)
 	position.y += float32(dy)
@@ -207,17 +213,28 @@ func (r *RobotVo) navigatePartyDungeonUnsafe(conn *net.UDPConn, now time.Time) b
 	// Leader state replay must not overwrite the independent approach. Its
 	// latest position is already retained in the room's observed world.
 	r.partyDungeonFollow = nil
-	if !move {
+	navigation := &r.partyDungeonWorld.navigation
+	if !move && (!navigation.moving || navigation.reason != "in-range") {
 		return true
 	}
 	room := r.partyDungeonWorld.actors[partyDungeonPlayerReference(peer.uniqueID)].room
 	entry := partyDungeonMotion{entity: self, controller: self, modes: 0x415555, flags: [3]byte{room[0], room[1], 0x10}}
-	if position.x > before.x {
+	if position.x > before.x || position.x == before.x && r.partyDungeonWorld.actors[self].direction != 0 {
 		entry.flags[2] |= 0x20
 	}
 	for i, value := range []float32{position.x, position.y} {
 		entry.modes &^= 3 << uint((9+i)*2)
 		entry.values[9+i] = math.Float32bits(value)
+	}
+	walking := move && before.known&3 == 3
+	if walking {
+		entry.flags[2] &^= 0x10
+		for i, delta := range []float32{position.x - before.x, position.y - before.y} {
+			if delta != 0 {
+				entry.modes &^= 3 << uint((6+i)*2)
+				entry.values[6+i] = math.Float32bits(delta / float32(partyDungeonNavigationInterval.Seconds()))
+			}
+		}
 	}
 	body, ok := buildPartyDungeonMotion([]partyDungeonMotion{entry})
 	if !ok {
@@ -236,6 +253,7 @@ func (r *RobotVo) navigatePartyDungeonUnsafe(conn *net.UDPConn, now time.Time) b
 		return true
 	}
 	if _, err := r.sendPartyTransportUnsafe(conn, peer, route, packet); err == nil {
+		navigation.moving = walking
 		r.partyDungeonWorld.observe(body, now)
 		if !now.Before(r.partyDungeonSentDiagAt) {
 			r.partyDungeonSentDiagAt = now.Add(partyDungeonMoveDiagInterval)

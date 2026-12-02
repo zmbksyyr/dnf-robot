@@ -170,7 +170,8 @@ func TestClearedRoomFollowClosesUpAfterLeaderLeavesEntry(t *testing.T) {
 	actor = world.actors[self]
 	actor.position = partyDungeonPosition{x: 1419.5101, y: 270.33588, known: 7}
 	world.actors[self] = actor
-	for i := 1; i <= 5; i++ {
+	// Cover the 80-pixel gap at the shared walking pace, including braking.
+	for i := 1; i <= 9; i++ {
 		position, move, active := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval), 70)
 		if !active {
 			t.Fatal("departed leader follow fell back to replay")
@@ -230,7 +231,7 @@ func TestStationaryEntryRegroupApproachesInsidePointFromTheSide(t *testing.T) {
 	actor = world.actors[self]
 	actor.room, actor.position = [2]byte{2, 0}, partyDungeonPosition{x: 256.86816, y: 232.92935, known: 7}
 	world.actors[self] = actor
-	for i := 0; i < 65; i++ {
+	for i := 0; i < 100; i++ {
 		position, move, active := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval), 70)
 		if !active || position.x > 1140 && position.y > 300 {
 			t.Fatalf("sideways regroup crossed the entrance trigger: %+v", position)
@@ -330,13 +331,49 @@ func TestNavigationSendsOwnMotionAndDoesNotCommitFailedSend(t *testing.T) {
 	if entries[0].flags[0] != 1 || entries[0].flags[1] != 2 {
 		t.Fatalf("navigation moved actor to another room: %+v", entries[0])
 	}
+	// The real leader's 2026-12-03 relay capture starts walking by setting
+	// motion field 6 to a signed velocity. Position-only updates visibly slide
+	// the remote actor in its idle pose, so local world coordinates are not
+	// enough to establish walking.
+	if entries[0].mode(6) != 0 || math.Float32frombits(entries[0].values[6]) <= 0 {
+		t.Fatalf("approach omitted the client's walking velocity: %+v", entries[0])
+	}
 	if len(vo.partyDungeonFollow) != 0 || vo.partyDungeonWorld.actors[self].position.x <= 100 {
 		t.Fatal("successful navigation did not supersede leader replay")
 	}
-	before := vo.partyDungeonWorld.actors[self].position
-	sender.Close()
+	if !vo.partyDungeonWorld.navigation.moving {
+		t.Fatal("successful walk did not retain its stop obligation")
+	}
+	vo.navigatePartyDungeonUnsafe(sender, now.Add(time.Millisecond))
+	receiver.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
+	if _, _, err := receiver.ReadFromUDP(buf); err == nil {
+		t.Fatal("throttled navigation stopped or duplicated the walking frame")
+	}
+	actor := vo.partyDungeonWorld.actors[self]
+	actor.position.x = 230
+	vo.partyDungeonWorld.actors[self] = actor
 	vo.navigatePartyDungeonUnsafe(sender, now.Add(partyDungeonNavigationInterval))
-	if vo.partyDungeonWorld.actors[self].position != before {
+	receiver.SetReadDeadline(time.Now().Add(time.Second))
+	n, _, err = receiver.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, ok := decodePartyDungeonMotion(buf[9:n])
+	if !ok || len(stop) != 1 || stop[0].mode(6) != 1 || stop[0].mode(7) != 1 || vo.partyDungeonWorld.navigation.moving {
+		t.Fatalf("arrival left the client walking past its target: %+v", stop)
+	}
+	vo.navigatePartyDungeonUnsafe(sender, now.Add(2*partyDungeonNavigationInterval))
+	receiver.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
+	if _, _, err := receiver.ReadFromUDP(buf); err == nil {
+		t.Fatal("stationary navigation repeated the stop frame")
+	}
+	before := vo.partyDungeonWorld.actors[self].position
+	enemy := vo.partyDungeonWorld.actors[[4]byte{0x11, 2, 1, 3}]
+	enemy.position.x = 600
+	vo.partyDungeonWorld.actors[[4]byte{0x11, 2, 1, 3}] = enemy
+	sender.Close()
+	vo.navigatePartyDungeonUnsafe(sender, now.Add(3*partyDungeonNavigationInterval))
+	if vo.partyDungeonWorld.actors[self].position != before || vo.partyDungeonWorld.navigation.moving {
 		t.Fatal("failed send committed an unsent position")
 	}
 }
