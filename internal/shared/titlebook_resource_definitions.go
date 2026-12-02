@@ -54,7 +54,7 @@ func (snapshot *characterResourceDefinitionsSnapshot) setTitlebookCollection(def
 			return fmt.Errorf("invalid or duplicate titlebook category %d", category.Category)
 		}
 		seen[category.Category] = true
-		if len(category.Elements) == 0 || len(category.Elements) > 200 || len(category.Sections) == 0 || len(category.Sections)*10 != len(category.Elements) {
+		if len(category.Elements) > 200 || len(category.Sections)*10 != len(category.Elements) {
 			return fmt.Errorf("invalid titlebook dimensions category=%d", category.Category)
 		}
 		for _, element := range category.Elements {

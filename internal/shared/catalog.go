@@ -59,8 +59,8 @@ func ClientCompatibleEquipment(item EquipmentCatalogItem) bool {
 	return !item.ClientIncompatible
 }
 
-// Creature eggs retain the future pet's script stats, but the native client
-// does not equip their attribute bank until they have hatched.
+// Creature eggs are excluded when selecting a new active pet. Already equipped
+// records still contribute their own script attributes, as native 63031 does.
 func (item EquipmentCatalogItem) IsCreatureEgg() bool {
 	return item.ItemType == 30 && item.SubType == 1
 }

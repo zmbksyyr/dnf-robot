@@ -3,18 +3,21 @@ package pvf
 import "robot/internal/shared"
 
 // Repeated collection/section blocks are keyed by the native category names.
-// Reject incomplete or unfamiliar definitions instead of publishing a subset
-// that could later turn an unknown chapter into a completed one.
+// Older PVFs declare only general/specific. Undeclared categories have no
+// sections; a declared category must still have its complete matching section.
 func parseTitlebookCollectionResources(tokens []pvfDefinitionToken) ([]shared.TitlebookCategoryResources, bool) {
 	collections, valid := titlebookDefinitionBlocks(tokens, "title collection info")
-	if !valid || len(collections) != 4 {
+	if !valid || len(collections) == 0 || len(collections) > 4 {
 		return nil, false
 	}
 	sections, valid := titlebookDefinitionBlocks(tokens, "section")
-	if !valid || len(sections) != 4 {
+	if !valid || len(sections) != len(collections) {
 		return nil, false
 	}
 	out := make([]shared.TitlebookCategoryResources, 4)
+	for category := range out {
+		out[category].Category = category
+	}
 	seen := [4]bool{}
 	for _, block := range collections {
 		category, valid := titlebookDefinitionCategory(block)
@@ -62,7 +65,7 @@ func parseTitlebookCollectionResources(tokens []pvfDefinitionToken) ([]shared.Ti
 	seen = [4]bool{}
 	for _, block := range sections {
 		category, valid := titlebookDefinitionCategory(block)
-		if !valid || seen[category] {
+		if !valid || seen[category] || len(out[category].Elements) == 0 {
 			return nil, false
 		}
 		seen[category] = true
@@ -194,6 +197,13 @@ func parseTitlebookSectionEffects(tokens []pvfDefinitionToken) ([]shared.Resourc
 			kinds = []byte{2}
 		case "[send postal]":
 			kinds = []byte{2, 2, 7, 7, 7}
+		case "[physical critical hit rate]", "[magical critical hit rate]", "[equipment physical attack]", "[equipment magical attack]", "[jump power]", "[hp regen rate]":
+			// These recognized rewards do not change the HP/MP resource bank.
+			if len(tokens) < 3 || tokens[1].kind != 7 || tokens[1].text != "+" && tokens[1].text != "%" || tokens[2].kind != 2 {
+				return nil, false
+			}
+			tokens = tokens[3:]
+			continue
 		default:
 			if len(tokens) < 3 {
 				return nil, false

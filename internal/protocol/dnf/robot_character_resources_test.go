@@ -8,23 +8,26 @@ import (
 	"robot/internal/shared"
 )
 
-func TestCreatureEggDoesNotApplyFuturePetResourceBank(t *testing.T) {
-	shared.SetResourceEquipment([]shared.EquipmentCatalogItem{{ID: 400990279, ItemType: 30, SubType: 1,
-		Resources: &shared.EquipmentResources{Vitality: 20, Spirit: 20, MPRate: .02}}})
+func TestEquippedCreatureEggAppliesOwnNativeResourceBank(t *testing.T) {
+	shared.SetResourceEquipment([]shared.EquipmentCatalogItem{
+		{ID: 63031, ItemType: 30, SubType: 1, Resources: &shared.EquipmentResources{MPRate: .05}},
+		{ID: 63032, ItemType: 30, Resources: &shared.EquipmentResources{HP: 9999, MP: 9999}},
+	})
 	t.Cleanup(func() { shared.SetResourceEquipment(nil) })
 	r := &RobotVo{partySkillLoaded: true, characterLevel: characterLevelInfo{known: true, level: 20},
 		characterBaseInfo: characterBasicInfo{known: true, equipment: characterEquipmentInfo{known: true}}}
-	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[0:4], 12020)
-	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[4:8], 5610)
-	binary.LittleEndian.PutUint16(r.characterBaseInfo.stats[10:12], 930)
-	binary.LittleEndian.PutUint16(r.characterBaseInfo.stats[14:16], 1070)
+	// Native account 17100801: 63031 contributes 5% to the equipment MP bank.
+	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[0:4], 6060)
+	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[4:8], 3430)
+	binary.LittleEndian.PutUint16(r.characterBaseInfo.stats[10:12], 240)
+	binary.LittleEndian.PutUint16(r.characterBaseInfo.stats[14:16], 520)
 	record := make([]byte, 31)
 	record[0] = 22
-	binary.LittleEndian.PutUint32(record[1:5], 400990279)
+	binary.LittleEndian.PutUint32(record[1:5], 63031)
 	r.characterBaseInfo.equipment.slots[22] = string(record)
 	r.initializeCharacterResourcesUnsafe()
-	if p := r.characterResources; !p.equipmentComplete || p.vitality != 93 || p.spirit != 107 || p.mpRate != 1 || p.hpObserved || p.mpObserved {
-		t.Fatalf("unhatched pet changed native resource bank: %+v", p)
+	if p := r.characterResources; !p.equipmentComplete || p.equipmentHP != 664 || p.equipmentMP != 431 || p.mpRate != 1.05 || p.hpObserved || p.mpObserved {
+		t.Fatalf("equipped egg's own bank differs from native: %+v", p)
 	}
 }
 
