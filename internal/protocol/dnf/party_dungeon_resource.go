@@ -87,9 +87,9 @@ func (r *RobotVo) flushPartyResourcesUnsafe(conn *net.UDPConn, now time.Time) {
 		return
 	}
 	r.seedPartyResourcesUnsafe()
-	// HP_DAMAGE/SET_HP and SET_MP/USE_SKILL are the authoritative resource
-	// transitions. Do not synthesize recovery or damage while the peer is silent.
-	if !pool.syncPending || (!pool.hpObserved && !pool.mpObserved) {
+	// Synchronize established local state: supported native login initialization,
+	// received resource packets and committed skill payments. No timer refills it.
+	if !pool.syncPending || (!pool.hpObserved && !pool.mpObserved && !pool.loginInitialized) {
 		return
 	}
 	peer := r.partyPeerForSlotUnsafe(0)
@@ -97,10 +97,10 @@ func (r *RobotVo) flushPartyResourcesUnsafe(conn *net.UDPConn, now time.Time) {
 		return
 	}
 	var records [][]byte
-	if pool.hpObserved {
+	if pool.hpObserved || pool.loginInitialized {
 		records = append(records, buildPartyResourceBody(12, r.partySelfPeer.uniqueID, pool.hp))
 	}
-	if pool.mpObserved {
+	if pool.mpObserved || pool.loginInitialized {
 		records = append(records, buildPartyResourceBody(13, r.partySelfPeer.uniqueID, pool.mp))
 	}
 	if _, err := r.sendPartyReliableUnsafe(conn, peer, r.partyDungeonFlags, records, "resources", now); err != nil {

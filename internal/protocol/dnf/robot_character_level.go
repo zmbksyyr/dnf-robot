@@ -9,9 +9,11 @@ import (
 // This is the server identity's unsigned level byte. Native owner stat3 also
 // passes through attribute refresh; this snapshot alone does not resolve it.
 type characterLevelInfo struct {
-	known    bool
-	uniqueID uint16
-	level    byte
+	known         bool
+	uniqueID      uint16
+	level         byte
+	identityKnown bool
+	job, growth   byte
 }
 
 func parseInflatedCharacterLevelInfo(body []byte, selfUnique uint16) (characterLevelInfo, bool) {
@@ -27,7 +29,9 @@ func parseInflatedCharacterLevelInfo(body []byte, selfUnique uint16) (characterL
 	if nameSize >= 31 || len(body)-9 < int(nameSize)+3 {
 		return characterLevelInfo{}, false
 	}
-	return characterLevelInfo{known: true, uniqueID: selfUnique, level: body[9+int(nameSize)+2]}, true
+	at := 9 + int(nameSize)
+	return characterLevelInfo{known: true, uniqueID: selfUnique, level: body[at+2],
+		identityKnown: true, job: body[at], growth: body[at+1]}, true
 }
 
 func parseCharacterLevelNotification(body []byte) (byte, bool) {
@@ -56,7 +60,8 @@ func (r *RobotVo) handleCharacterLevelUnsafe(packet robotInboundPacket) {
 		if !ok {
 			continue
 		}
-		info := characterLevelInfo{known: true, uniqueID: r.characterUniqueID, level: level}
+		info := r.characterLevel
+		info.level = level
 		if selected.known && selected != info {
 			return
 		}

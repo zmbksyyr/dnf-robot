@@ -10,9 +10,9 @@ import (
 	"robot/internal/shared"
 )
 
-// Current resources come only from observed dungeon state or a committed
-// USE_SKILL payment. The equipment bank is an intermediate calculation: it
-// excludes passive/runtime modifiers and cannot initialize current HP/MP.
+// Dungeon packets and committed payments update current resources. Supported
+// ordinary logins also reconstruct the native local initialization; incomplete
+// equipment projections cannot initialize current HP/MP.
 type characterResourcePool struct {
 	hp, mp                      int32
 	equipmentHP                 int32
@@ -27,6 +27,8 @@ type characterResourcePool struct {
 	definitionTitlebookRevision uint64
 	hpObserved                  bool
 	mpObserved                  bool
+	loginInitialized            bool
+	maxHP, maxMP                int32
 	vitality, spirit            int32
 	hpRate, mpRate              float32
 	mpRegen                     int32
@@ -50,6 +52,7 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 	pool := &r.characterResources
 	generation := shared.CharacterResourceGeneration()
 	if pool.equipmentComplete && pool.equipmentSource == info && pool.equipmentLevel == r.characterLevel && pool.equipmentJob == r.partySkillJob && pool.definitionGeneration == generation && pool.definitionTitlebookRevision == pool.titlebook.revision && r.partySkillLoaded {
+		r.initializeLoginResourcesUnsafe()
 		return
 	}
 	pool.equipmentComplete, pool.weaponTypeKnown = false, false
@@ -315,8 +318,8 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 			}
 		}
 		// Native armor mastery follows the titlebook bank and precedes the
-		// primary-stat multipliers. Keep this projection separate from current
-		// resources, which still require a real resource notification.
+		// primary-stat multipliers. Login reconstruction below separately
+		// determines whether these inputs can establish current resources.
 		definitionHP += int(mastery.HP)
 		definitionMP += int(mastery.MP)
 		vit += int(mastery.Vitality)
@@ -328,7 +331,8 @@ func (r *RobotVo) initializeCharacterResourcesUnsafe() {
 		pool.definitionHP = max(1, int32(float32(definitionHP)*finalHPRate))
 		pool.definitionMP = max(1, int32(float32(definitionMP)*finalMPRate))
 	}
-	foundationlog.Robotf("[CHARACTER_RESOURCE_EQUIPMENT] uid=%d cid=%d source=pvf_equipment hp=%d mp=%d vitality=%d spirit=%d hp_rate=%g mp_rate=%g weapon_type=%d mp_regen=%d mp_regen_known=%t titlebook_default_known=%t titlebook_collection_known=%t armor_mastery_known=%t mastery_hp=%d mastery_mp=%d mastery_vitality=%d mastery_spirit=%d definition_hp=%d definition_mp=%d final_resources_known=false\n", r.UID, r.CID, maxHP, maxMP, vitality, spirit, hpRate, mpRate, weaponType, regen, regenKnown, pool.titlebookDefaultKnown, pool.titlebookCollectionKnown, pool.armorMasteryKnown, mastery.HP, mastery.MP, mastery.Vitality, mastery.Spirit, pool.definitionHP, pool.definitionMP)
+	r.initializeLoginResourcesUnsafe()
+	foundationlog.Robotf("[CHARACTER_RESOURCE_EQUIPMENT] uid=%d cid=%d source=pvf_equipment hp=%d mp=%d vitality=%d spirit=%d hp_rate=%g mp_rate=%g weapon_type=%d mp_regen=%d mp_regen_known=%t titlebook_default_known=%t titlebook_collection_known=%t armor_mastery_known=%t mastery_hp=%d mastery_mp=%d mastery_vitality=%d mastery_spirit=%d definition_hp=%d definition_mp=%d login_initialized=%t\n", r.UID, r.CID, maxHP, maxMP, vitality, spirit, hpRate, mpRate, weaponType, regen, regenKnown, pool.titlebookDefaultKnown, pool.titlebookCollectionKnown, pool.armorMasteryKnown, mastery.HP, mastery.MP, mastery.Vitality, mastery.Spirit, pool.definitionHP, pool.definitionMP, pool.loginInitialized)
 }
 
 func (r *RobotVo) seedPartyResourcesUnsafe() {
@@ -341,10 +345,10 @@ func (r *RobotVo) seedPartyResourcesUnsafe() {
 	}
 	ref := partyDungeonPlayerReference(r.partySelfPeer.uniqueID)
 	actor := r.partyDungeonWorld.actors[ref]
-	if !actor.hpKnown && r.characterResources.hpObserved {
+	if !actor.hpKnown && (r.characterResources.hpObserved || r.characterResources.loginInitialized) {
 		actor.hp, actor.hpKnown = r.characterResources.hp, true
 	}
-	if !actor.mpKnown && r.characterResources.mpObserved {
+	if !actor.mpKnown && (r.characterResources.mpObserved || r.characterResources.loginInitialized) {
 		actor.mp, actor.mpKnown = r.characterResources.mp, true
 	}
 	r.partyDungeonWorld.actors[ref] = actor

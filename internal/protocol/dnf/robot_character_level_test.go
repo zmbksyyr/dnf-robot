@@ -15,7 +15,7 @@ func TestCharacterLevelIdentityCapturedPrefixAndUnsignedByte(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, ok := parseInflatedCharacterLevelInfo(body, 2)
-	if !ok || info != (characterLevelInfo{known: true, uniqueID: 2, level: 1}) {
+	if !ok || info != (characterLevelInfo{known: true, uniqueID: 2, level: 1, identityKnown: true}) {
 		t.Fatalf("captured identity = %+v, ok=%t", info, ok)
 	}
 	for _, nameLength := range []int{0, 7, 30} {
@@ -131,7 +131,7 @@ func TestCharacterLevelDispatchUpdatesAndSessionBoundaries(t *testing.T) {
 				t.Fatal("notification initialized missing identity")
 			}
 			deliver(identity)
-			if r.characterLevel != (characterLevelInfo{known: true, uniqueID: 2, level: 1}) {
+			if r.characterLevel != (characterLevelInfo{known: true, uniqueID: 2, level: 1, identityKnown: true}) {
 				t.Fatalf("missing initial level: %+v", r.characterLevel)
 			}
 			for _, state := range []ClientState{StateLogin, StateRun} {
@@ -139,7 +139,7 @@ func TestCharacterLevelDispatchUpdatesAndSessionBoundaries(t *testing.T) {
 				for _, level := range []byte{2, 85, 86, 128, 255, 0, 1} {
 					notify[0] = level
 					deliver(packet(37, 0, notify))
-					if r.characterLevel != (characterLevelInfo{known: true, uniqueID: 2, level: level}) {
+					if r.characterLevel != (characterLevelInfo{known: true, uniqueID: 2, level: level, identityKnown: true}) {
 						t.Fatalf("state=%v level=%d: %+v", state, level, r.characterLevel)
 					}
 				}
