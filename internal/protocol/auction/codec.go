@@ -162,15 +162,10 @@ func parseDirectResult(raw []byte, result *MarketDirectAuctionResult) {
 		return
 	}
 	if raw[1] == 11 && result.AuctionID == 0 {
-		switch raw[0] {
-		case marketproto.DirectResultCategoryAG:
-			if len(raw) >= 18 {
-				result.AuctionID = binary.LittleEndian.Uint64(raw[10:18])
-			}
-		case marketproto.DirectResultCategoryPG:
-			if len(raw) >= 31 {
-				result.AuctionID = binary.LittleEndian.Uint64(raw[23:31])
-			}
+		// Both AG and PG notifications start with a response sequence at
+		// +10. The listing ID follows the owner and item-type fields at +23.
+		if len(raw) >= 31 {
+			result.AuctionID = binary.LittleEndian.Uint64(raw[23:31])
 		}
 	}
 	switch raw[1] {

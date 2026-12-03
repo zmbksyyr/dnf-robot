@@ -50,11 +50,41 @@ func TestReadDirectRegisterAuctionIDForAuctionService(t *testing.T) {
 	if err := readDirectAuctionPackets(client, time.Now().Add(time.Second), &result, marketproto.DirectResultRegisterItemAG); err != nil {
 		t.Fatal(err)
 	}
-	if result.AuctionID != 8002 {
-		t.Fatalf("auction id = %d, want 8002", result.AuctionID)
+	// This older notification has no listing ID. Its leading 8002 is the
+	// response sequence, followed by sequence 8003 in the acknowledgement.
+	if result.AuctionID != 0 {
+		t.Fatalf("auction id = %d, want 0 (sequence is not a listing)", result.AuctionID)
 	}
 	if result.ResultOK == nil || !*result.ResultOK {
 		t.Fatalf("result ok = %#v", result.ResultOK)
+	}
+}
+
+func TestReadDirectAuctionListingIDMatchesCapturedDatabaseRow(t *testing.T) {
+	// Real Linux single-item registration: sequence 3/4, owner 90000001,
+	// listing 1, item 3036, quantity 2000. Independently read auction_main
+	// contained auction_id=1; using the sequence incorrectly reported 3.
+	raw, err := hex.DecodeString("010b37000000000000000300000000000000814a5d05000100000000000000814a5d05ffffffffdc0b000000d00700000000d00700000001041c000000000000000400000000000000814a5d05814a5d050100")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, client := net.Pipe()
+	defer client.Close()
+	go func() {
+		defer server.Close()
+		_, _ = server.Write(raw)
+	}()
+	var result MarketDirectAuctionResult
+	if err := readDirectAuctionPackets(client, time.Now().Add(time.Second), &result, marketproto.DirectResultRegisterItemAG); err != nil {
+		t.Fatal(err)
+	}
+	if result.AuctionID != 1 || result.ResultOK == nil || !*result.ResultOK {
+		t.Fatalf("captured registration = %#v, want confirmed listing 1", result)
+	}
+	var truncated MarketDirectAuctionResult
+	parseDirectResult(raw[:30], &truncated)
+	if truncated.AuctionID != 0 {
+		t.Fatalf("truncated listing used sequence as auction id: %d", truncated.AuctionID)
 	}
 }
 
