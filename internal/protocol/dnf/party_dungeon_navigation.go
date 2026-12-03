@@ -10,10 +10,12 @@ import (
 
 const partyDungeonNavigationInterval = 100 * time.Millisecond
 
-// The real leader's walking motion carries about 122 pixels/second. Use a
-// simple shared walking pace and send its velocity as well as its position;
-// position-only records leave the remote actor sliding in an idle animation.
+// The real leader carries about 122 pixels/second walking and 243 running.
+// Keep two shared paces: run across open distance, then walk the final approach.
+// Position, velocity and the run/idle state must agree on the remote client.
 const partyDungeonWalkStep = 12
+const partyDungeonRunStep = 24
+const partyDungeonRunDistance = 120
 
 // A remote member entering a gate can move the whole party. Regroup near a
 // stationary leader, keeping clear of the gate they may still be standing in.
@@ -35,6 +37,7 @@ type partyDungeonNavigation struct {
 	nextAt          time.Time
 	active          bool
 	moving          bool
+	running         bool
 	leaderEntry     partyDungeonPosition
 	leaderLeftEntry bool
 	// reason records why the last plan did or did not move; it only feeds the
@@ -150,6 +153,7 @@ func (world *partyDungeonWorld) planNavigation(self, leader [4]byte, now time.Ti
 		return position, false, true
 	}
 	distance := math.Hypot(dx, dy)
+	remaining := distance
 	if !enemy {
 		if distance <= followDistance+0.01 {
 			navigation.reason = "in-range"
@@ -157,16 +161,22 @@ func (world *partyDungeonWorld) planNavigation(self, leader [4]byte, now time.Ti
 		}
 		// Cap the final step at the follow radius as well; a full walking step
 		// from just outside it would still approach the entrance too closely.
-		remaining := distance - followDistance
-		step := math.Min(partyDungeonWalkStep, math.Max(4, remaining*0.4))
+		remaining -= followDistance
+	}
+	maxStep := float64(partyDungeonWalkStep)
+	if remaining > partyDungeonRunDistance {
+		maxStep = partyDungeonRunStep
+	}
+	if !enemy {
+		step := math.Min(maxStep, math.Max(4, remaining*0.4))
 		step = math.Min(step, remaining)
 		dx *= step / distance
 		dy *= step / distance
-	} else if distance > partyDungeonWalkStep {
-		// Match the bounded walking step used by the real-client movement probe.
+	} else if distance > maxStep {
+		// Match the bounded step used by the real-client movement probe.
 		// Delayed scheduling never accumulates a teleport-sized catch-up step.
-		dx *= partyDungeonWalkStep / distance
-		dy *= partyDungeonWalkStep / distance
+		dx *= maxStep / distance
+		dy *= maxStep / distance
 	}
 	position.x += float32(dx)
 	position.y += float32(dy)
@@ -227,8 +237,11 @@ func (r *RobotVo) navigatePartyDungeonUnsafe(conn *net.UDPConn, now time.Time) b
 		entry.values[9+i] = math.Float32bits(value)
 	}
 	walking := move && before.known&3 == 3
+	running := walking && math.Hypot(float64(position.x-before.x), float64(position.y-before.y)) > partyDungeonWalkStep+0.01
 	if walking {
-		entry.flags[2] &^= 0x10
+		if !running {
+			entry.flags[2] &^= 0x10
+		}
 		for i, delta := range []float32{position.x - before.x, position.y - before.y} {
 			if delta != 0 {
 				entry.modes &^= 3 << uint((6+i)*2)
@@ -244,17 +257,39 @@ func (r *RobotVo) navigatePartyDungeonUnsafe(conn *net.UDPConn, now time.Time) b
 	if !r.partyRouteSendEligibleUnsafe(conn, peer, route, now) {
 		return true
 	}
-	sequence, ok := r.nextPartyTQOSSequenceUnsafe(peer.slot, route, false)
-	if !ok {
-		return true
+	var stateBody []byte
+	var err error
+	if running != navigation.running || running && r.partyDungeonWorld.actors[self].standing {
+		// Captured real-client transitions pair motion with state 14 (run) or
+		// state 0 (stop running) in one ordered reliable frame.
+		state := byte(0)
+		if running {
+			state = 14
+		}
+		stateBody = buildPartySkillStateBody(r.partySelfPeer.uniqueID, state, nil, partySkillToken(r.UID, now))
+		if r.partyDungeonLegacySkills {
+			stateBody = buildPartyLegacySkillStateBody(r.partySelfPeer.uniqueID, state, nil, partySkillToken(r.UID, now))
+		}
+		_, err = r.sendPartyReliableUnsafe(conn, peer, r.partyDungeonFlags, [][]byte{body, stateBody}, "navigation-pace", now)
+	} else {
+		sequence, ok := r.nextPartyTQOSSequenceUnsafe(peer.slot, route, false)
+		if !ok {
+			return true
+		}
+		var packet []byte
+		packet, err = buildPartyUnreliablePacketChecked(sequence, r.partySelfPeer.slot, r.partyDungeonFlags, body)
+		if err == nil {
+			_, err = r.sendPartyTransportUnsafe(conn, peer, route, packet)
+		}
 	}
-	packet, err := buildPartyUnreliablePacketChecked(sequence, r.partySelfPeer.slot, r.partyDungeonFlags, body)
-	if err != nil {
-		return true
-	}
-	if _, err := r.sendPartyTransportUnsafe(conn, peer, route, packet); err == nil {
+	if err == nil {
 		navigation.moving = walking
+		navigation.running = running
 		r.partyDungeonWorld.observe(body, now)
+		if stateBody != nil {
+			r.partyDungeonWorld.observe(stateBody, now)
+			r.recordPartyDungeonBodyUnsafe(peer.accID, "TX", stateBody)
+		}
 		if !now.Before(r.partyDungeonSentDiagAt) {
 			r.partyDungeonSentDiagAt = now.Add(partyDungeonMoveDiagInterval)
 			foundationlog.Robotf("[PARTY_DUNGEON_MOVE] uid=%d peer=%d from=(%.0f,%.0f) to=(%.0f,%.0f)\n",

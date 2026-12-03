@@ -1,6 +1,7 @@
 package dnf
 
 import (
+	"bytes"
 	"net"
 	"testing"
 	"time"
@@ -96,8 +97,15 @@ func TestPartyDungeonLoopEnterAttackClearNextRoomTown(t *testing.T) {
 	}
 	moveFrame := readFrame()
 	moveBodies, ok := partyDungeonFrameBodies(moveFrame)
-	if !ok || len(moveBodies) != 1 {
+	if !ok || len(moveBodies) != 2 {
 		t.Fatalf("regroup frame = %x", moveFrame)
+	}
+	run := buildPartySkillStateBody(r.partySelfPeer.uniqueID, 14, nil, partySkillToken(r.UID, now.Add(2*time.Second)))
+	if r.partyDungeonLegacySkills {
+		run = buildPartyLegacySkillStateBody(r.partySelfPeer.uniqueID, 14, nil, partySkillToken(r.UID, now.Add(2*time.Second)))
+	}
+	if !bytes.Equal(moveBodies[1], run) {
+		t.Fatalf("regroup omitted its run state: %x", moveBodies[1])
 	}
 	motion, ok := decodePartyDungeonMotion(moveBodies[0])
 	if !ok || len(motion) != 1 || motion[0].entity != self {

@@ -1,8 +1,10 @@
 package dnf
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
 	"math"
 	"net"
 	"testing"
@@ -39,6 +41,104 @@ func TestNavigationAndAttackPreserveObservedRoomCoordinates(t *testing.T) {
 		if self.room != tc.room || self.position != leader.position {
 			t.Fatalf("facing changed the observed room/position: %+v", self)
 		}
+	}
+}
+
+func TestNavigationRunsFarWalksNearAndStopsWithCapturedStates(t *testing.T) {
+	for _, legacy := range []bool{true, false} {
+		t.Run(fmt.Sprintf("legacy=%t", legacy), func(t *testing.T) {
+			now := time.Unix(100, 0)
+			world, self, leader, enemy := navigationTestWorld(now)
+			actor := world.actors[enemy]
+			actor.position.x = 800
+			world.actors[enemy] = actor
+			receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer receiver.Close()
+			sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sender.Close()
+			vo := &RobotVo{UID: 17000060, partyDungeonWorld: world, partyDungeonEnteredAt: now, partyDungeonLastAt: now,
+				partyDungeonLegacySkills: legacy, partySelfPeer: partyIPPeer{uniqueID: 5, slot: 1, slotKnown: true}}
+			remote := receiver.LocalAddr().(*net.UDPAddr)
+			vo.partyPeers[0] = partyIPPeer{uniqueID: binary.LittleEndian.Uint16(leader[2:]), slot: 0, slotKnown: true, outerIP: remote.IP, port: uint16(remote.Port)}
+			readMotion := func(at time.Time, state int, speed float32) {
+				t.Helper()
+				before := vo.partyDungeonWorld.actors[self].position
+				if !vo.navigatePartyDungeonUnsafe(sender, at) {
+					t.Fatal("inactive navigation")
+				}
+				buf := make([]byte, 4096)
+				receiver.SetReadDeadline(time.Now().Add(time.Second))
+				n, _, err := receiver.ReadFromUDP(buf)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body := buf[9:n]
+				if state >= 0 {
+					if buf[0] != 1 {
+						t.Fatal("pace change was not reliable")
+					}
+					size := int(binary.LittleEndian.Uint16(body))
+					motion := body[2 : 2+size]
+					tail := body[2+size:]
+					want := buildPartySkillStateBody(5, byte(state), nil, partySkillToken(vo.UID, at))
+					if legacy {
+						want = buildPartyLegacySkillStateBody(5, byte(state), nil, partySkillToken(vo.UID, at))
+					}
+					if len(tail) != len(want)+2 || !bytes.Equal(tail[2:], want) {
+						t.Fatalf("missing ordered state %d: %x", state, tail)
+					}
+					vo.buildPartyTQOSRepliesUnsafe(buildPartyTQOSAck(0, binary.LittleEndian.Uint32(buf[1:5])), 1, vo.partyPeers[0])
+					body = motion
+				} else if buf[0] != 2 {
+					t.Fatal("steady pace repeated the state transition")
+				}
+				entries, ok := decodePartyDungeonMotion(body)
+				if !ok || len(entries) != 1 || entries[0].entity != self {
+					t.Fatal("wrong motion actor")
+				}
+				vx := float32(0)
+				if entries[0].mode(6) == 0 {
+					vx = math.Float32frombits(entries[0].values[6])
+				}
+				if vx != speed || math.Abs(float64(vo.partyDungeonWorld.actors[self].position.x-before.x)) > 24.001 {
+					t.Fatalf("pace mismatch: speed=%f motion=%+v", vx, entries[0])
+				}
+				if speed == 240 && entries[0].flags[2]&0x10 == 0 {
+					t.Fatal("run motion lost its captured flag")
+				}
+			}
+			readMotion(now, 14, 240)
+			readMotion(now.Add(100*time.Millisecond), -1, 240)
+			// A hit recovery can replace run with idle; the next step must re-arm it.
+			vo.partyDungeonWorld.observe(buildPartyLegacySkillStateBody(5, 0, nil, 1), now)
+			readMotion(now.Add(200*time.Millisecond), 14, 240)
+			actor = vo.partyDungeonWorld.actors[enemy]
+			actor.position.x = vo.partyDungeonWorld.actors[self].position.x + 170
+			vo.partyDungeonWorld.actors[enemy] = actor
+			readMotion(now.Add(300*time.Millisecond), 0, 120)
+			readMotion(now.Add(400*time.Millisecond), -1, 120)
+			actor = vo.partyDungeonWorld.actors[enemy]
+			actor.position.x = vo.partyDungeonWorld.actors[self].position.x + 70
+			vo.partyDungeonWorld.actors[enemy] = actor
+			readMotion(now.Add(500*time.Millisecond), -1, 0)
+			if vo.partyDungeonWorld.navigation.moving || vo.partyDungeonWorld.navigation.running {
+				t.Fatal("arrival retained movement")
+			}
+			actor.position.x += 600
+			vo.partyDungeonWorld.actors[enemy] = actor
+			before := vo.partyDungeonWorld.actors[self].position
+			sender.Close()
+			vo.navigatePartyDungeonUnsafe(sender, now.Add(600*time.Millisecond))
+			if vo.partyDungeonWorld.navigation.running || vo.partyDungeonWorld.actors[self].position != before {
+				t.Fatal("failed run send changed state or position")
+			}
+		})
 	}
 }
 
@@ -299,6 +399,11 @@ func TestNavigationBoundsLateTicksAndRequiresKnownPosition(t *testing.T) {
 func TestNavigationSendsOwnMotionAndDoesNotCommitFailedSend(t *testing.T) {
 	now := time.Now()
 	world, self, leader, _ := navigationTestWorld(now)
+	// Keep this regression inside the walking approach; running transitions
+	// use a reliable motion/state pair and are covered separately below.
+	enemy := world.actors[[4]byte{0x11, 2, 1, 3}]
+	enemy.position.x = 290
+	world.actors[[4]byte{0x11, 2, 1, 3}] = enemy
 	vo := &RobotVo{partyDungeonWorld: world, partyDungeonEnteredAt: now, partyDungeonLastAt: now,
 		partySelfPeer:      partyIPPeer{uniqueID: binary.LittleEndian.Uint16(self[2:]), slot: 1, slotKnown: true},
 		partyDungeonFollow: []partyDungeonFollowPending{{body: []byte{1}}},
@@ -368,7 +473,7 @@ func TestNavigationSendsOwnMotionAndDoesNotCommitFailedSend(t *testing.T) {
 		t.Fatal("stationary navigation repeated the stop frame")
 	}
 	before := vo.partyDungeonWorld.actors[self].position
-	enemy := vo.partyDungeonWorld.actors[[4]byte{0x11, 2, 1, 3}]
+	enemy = vo.partyDungeonWorld.actors[[4]byte{0x11, 2, 1, 3}]
 	enemy.position.x = 600
 	vo.partyDungeonWorld.actors[[4]byte{0x11, 2, 1, 3}] = enemy
 	sender.Close()
