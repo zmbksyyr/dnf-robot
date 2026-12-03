@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestWindowsProcessIdentityAndStartTime(t *testing.T) {
@@ -29,8 +31,13 @@ func TestWindowsProcessIdentityAndStartTime(t *testing.T) {
 		t.Fatalf("pid=%d error=%v", pid, err)
 	}
 	started, err := ProcessStartTime(pid)
-	if err != nil || started.After(time.Now()) || time.Since(started) > 5*time.Minute {
-		t.Fatalf("invalid process creation time: %v %v", started, err)
+	// Compare precise creation time with independent precise Win32 wall time,
+	// without depending on Go's wall-clock sampling resolution at startup.
+	var current syscall.Filetime
+	syscall.NewLazyDLL("kernel32.dll").NewProc("GetSystemTimePreciseAsFileTime").Call(uintptr(unsafe.Pointer(&current)))
+	now := time.Unix(0, current.Nanoseconds())
+	if err != nil || started.After(now) || now.Sub(started) > 5*time.Minute {
+		t.Fatalf("invalid process creation time: started=%v current=%v error=%v", started, now, err)
 	}
 	profile.Services["auction"] = Service{Executable: exe + ".different", PIDFile: marker}
 	Configure(profile)

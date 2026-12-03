@@ -70,6 +70,9 @@ func robotCommandOperationResult(name string, res robotcap.CommandResult, err er
 		}
 		err = fmt.Errorf("%d/%d robot actions failed%s", res.Failed, res.Requested, detail)
 	}
+	if err == nil && res.Confirmed < res.Requested {
+		err = fmt.Errorf("%d/%d robot actions not confirmed", res.Requested-res.Confirmed, res.Requested)
+	}
 	summary := robotcap.CommandOperationSummary(res, nil)
 	if err != nil {
 		logRobotActionf("[WebAction] %s failed %s err=%v\n", name, summary, err)

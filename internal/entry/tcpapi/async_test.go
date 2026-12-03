@@ -22,6 +22,11 @@ func TestAsyncRobotCommandTracksActualOutcome(t *testing.T) {
 	}{
 		{"confirmed", robotcap.CommandResult{Requested: 1, Accepted: 1, Confirmed: 1}, nil,
 			robotcap.OperationStateDone, "", "requested=1 accepted=1 confirmed=1 failed=0"},
+		{"confirmation timeout", robotcap.CommandResult{Requested: 1, Accepted: 1,
+			Robots: []robotcap.ActionResult{{UID: 8, State: robotcap.ActionStatePending}}}, nil,
+			robotcap.OperationStateFailed, "1/1 robot actions not confirmed", "requested=1 accepted=1 confirmed=0 failed=0"},
+		{"partially confirmed", robotcap.CommandResult{Requested: 2, Accepted: 2, Confirmed: 1}, nil,
+			robotcap.OperationStateFailed, "1/2 robot actions not confirmed", "requested=2 accepted=2 confirmed=1 failed=0"},
 		{"partial failure", robotcap.CommandResult{Requested: 2, Accepted: 1, Confirmed: 1, Failed: 1,
 			Robots: []robotcap.ActionResult{{UID: 7, OK: true}, {UID: 8, Message: "actor unavailable"}}}, nil,
 			robotcap.OperationStateFailed, "uid=8 actor unavailable", "requested=2 accepted=1 confirmed=1 failed=1"},
