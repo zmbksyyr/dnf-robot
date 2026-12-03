@@ -32,23 +32,26 @@ func (e moveActionEnv) DispatchMoveStep(info robotcap.Info, targetVillage, targe
 		MoveType: townMoveDirection(x-previousX, y-previousY),
 		Speed:    speed,
 	}
+	if command.MoveType != 5 && speed > 0 {
+		// Town notifications describe the current position and ongoing motion.
+		// Reporting a distant endpoint and then idling makes clients extrapolate
+		// past it and snap back. Advance in small timed reports, then stop before
+		// the configured pause between segments.
+		distance := math.Hypot(float64(x-previousX), float64(y-previousY))
+		ticks := int(math.Ceil(distance / 12))
+		delay := time.Duration(distance / float64(speed) / float64(ticks) * float64(time.Second))
+		for tick := 0; tick < ticks; tick++ {
+			command.X = previousX + (x-previousX)*tick/ticks
+			command.Y = previousY + (y-previousY)*tick/ticks
+			if err := e.manager.doll.Move(command); err != nil {
+				return err
+			}
+			time.Sleep(delay)
+		}
+	}
+	command.X, command.Y, command.MoveType = x, y, 5
 	if err := e.manager.doll.Move(command); err != nil {
 		return err
-	}
-	if step == steps && command.MoveType != 5 {
-		// Preserve the last segment before explicitly stopping at its endpoint.
-		delay := time.Duration(rc.MoveStepDelayMS) * time.Millisecond
-		if speed > 0 {
-			travel := time.Duration(math.Hypot(float64(x-previousX), float64(y-previousY)) / float64(speed) * float64(time.Second))
-			if travel > delay {
-				delay = travel
-			}
-		}
-		time.Sleep(delay)
-		command.MoveType = 5
-		if err := e.manager.doll.Move(command); err != nil {
-			return err
-		}
 	}
 	if step == steps && e.manager.positionWrites != nil {
 		_ = e.manager.positionWrites.Queue(info, targetVillage, targetArea, targetX, targetY)

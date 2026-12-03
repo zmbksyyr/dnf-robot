@@ -36,7 +36,7 @@ func TestTownMoveDirectionsMatchOriginalLinux(t *testing.T) {
 	}
 }
 
-func TestTownMoveUsesSegmentDirectionAndStopsAtDestination(t *testing.T) {
+func TestTownMoveReportsCurrentPositionAndStopsBeforeSegmentPause(t *testing.T) {
 	runtime := &townMoveRuntime{}
 	env := moveActionEnv{manager: &RobotManager{doll: runtime}}
 	info := robotcap.Info{UID: 101, Village: 1, Area: 0, X: 100, Y: 100}
@@ -46,26 +46,48 @@ func TestTownMoveUsesSegmentDirectionAndStopsAtDestination(t *testing.T) {
 		if err := env.DispatchMoveStep(info, 1, 0, 105, 97, step, 3, 65535, rc); err != nil {
 			t.Fatal(err)
 		}
-		want := step
-		if step == 3 {
-			want++
-		}
+		want := 2 * step
 		if len(runtime.commands) != want {
 			t.Fatalf("step %d sent %d commands, want %d", step, len(runtime.commands), want)
 		}
 	}
 	for i, command := range runtime.commands {
 		want := 9
-		if i == 3 {
+		if i%2 == 1 {
 			want = 5
 		}
 		if command.UID != info.UID || command.Village != 1 || command.Area != 0 || command.MoveType != want {
 			t.Fatalf("command %d = %+v", i, command)
 		}
 	}
-	last := runtime.commands[3]
+	if first := runtime.commands[0]; first.X != 100 || first.Y != 100 {
+		t.Fatalf("movement started at a future endpoint: %+v", first)
+	}
+	last := runtime.commands[len(runtime.commands)-1]
 	if last.X != 105 || last.Y != 97 || last.Speed != 65535 {
 		t.Fatalf("stop changed destination or speed: %+v", last)
+	}
+}
+
+func TestTownMoveBoundsPositionCorrectionsDuringLongSegment(t *testing.T) {
+	runtime := &townMoveRuntime{}
+	env := moveActionEnv{manager: &RobotManager{doll: runtime}}
+	if err := env.DispatchMoveStep(robotcap.Info{UID: 101, X: 100, Y: 100}, 1, 0, 220, 140, 1, 1, 65535, robotconfig.RuntimeConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	previous := runtime.commands[0]
+	for i, command := range runtime.commands {
+		dx, dy := command.X-previous.X, command.Y-previous.Y
+		if dx < 0 || dx > 12 || dy < 0 || dy > 12 {
+			t.Fatalf("unbounded correction %d: %+v -> %+v", i, previous, command)
+		}
+		if i < len(runtime.commands)-1 && command.MoveType != 3 {
+			t.Fatalf("movement stopped before reaching segment endpoint: %+v", command)
+		}
+		previous = command
+	}
+	if previous.X != 220 || previous.Y != 140 || previous.MoveType != 5 {
+		t.Fatalf("final stop = %+v", previous)
 	}
 }
 
