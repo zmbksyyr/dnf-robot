@@ -2,12 +2,40 @@ package dnf
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
+	"encoding/hex"
 	"io"
 	"net"
+	"strings"
 	"testing"
 	"time"
+
+	"robot/internal/shared"
 )
+
+func TestStoredRobotGameOptionsAllowInvitations(t *testing.T) {
+	_, literal, found := strings.Cut(shared.EnsureRobotGameOptionsSQL, "X'")
+	literal, _, terminated := strings.Cut(literal, "'")
+	blob, err := hex.DecodeString(literal)
+	if !found || !terminated || err != nil || len(blob) < 4 {
+		t.Fatalf("invalid database option literal: %q, %v", literal, err)
+	}
+	zr, err := zlib.NewReader(bytes.NewReader(blob[4:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	raw, err := io.ReadAll(zr)
+	if err != nil || len(raw) != gameEtcOptionSize || binary.LittleEndian.Uint32(blob[:4]) != gameEtcOptionSize {
+		t.Fatalf("invalid database option payload: %d bytes, %v", len(raw), err)
+	}
+	for _, index := range []int{partyRejectOption, guildRejectOption} {
+		if value := binary.LittleEndian.Uint16(raw[index*2:]); value != 0 {
+			t.Errorf("stored option %d rejects invitations: %d", index, value)
+		}
+	}
+}
 
 func TestPartyAcceptGameOptions(t *testing.T) {
 	options := make([]byte, gameEtcOptionSize)

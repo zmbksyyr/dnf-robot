@@ -104,7 +104,7 @@ func (r *SQLRepository) EnsureAccount(uid int, innerIP string) error {
 	}
 	if err := r.execIfTableExists(
 		"taiwan_login.member_game_option",
-		"INSERT IGNORE INTO taiwan_login.member_game_option VALUES (?,0x48000000789C63646064F85FCFCC90028408F0BF9E9181112C038023042210009AC0C9B,'','',0x10020000789C636018058319686115D5C62AAA83555417ABA81E56517D06003C02010C)",
+		shared.EnsureRobotGameOptionsSQL,
 		uid,
 	); err != nil {
 		return fmt.Errorf("initialize member_game_option uid=%d: %w", uid, err)
