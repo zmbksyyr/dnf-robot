@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -15,6 +16,22 @@ var nativeSearch = new NativeFunction(ptr(0x084D75BC), 'int', ['pointer']);
 Interceptor.replace(ptr(0x084D75BC), new NativeCallback(function () { return 0; }, 'int', []));
 var original = true;
 `
+
+func TestLinuxAuctionGuardPathUsesConfiguredServerRoot(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux server layout")
+	}
+	root := t.TempDir()
+	for _, test := range []struct{ serviceRoot, want string }{
+		{filepath.Join(root, "home", "neople"), filepath.Join(root, "dp2", "df_game_r.js")},
+		{"/home/neople", "/dp2/df_game_r.js"},
+		{"/opt/neople", "/dp2/df_game_r.js"},
+	} {
+		if got := AuctionSearchGuardPath(test.serviceRoot); got != test.want {
+			t.Errorf("AuctionSearchGuardPath(%q) = %q, want %q", test.serviceRoot, got, test.want)
+		}
+	}
+}
 
 func TestUpsertAuctionSearchGuardIsIdempotent(t *testing.T) {
 	original := []byte(auctionGuardFixture)

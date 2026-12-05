@@ -7,7 +7,26 @@ function villageDisplay(a){return a.village_name||text(a.village)}
 function setBusy(v){busy=v;document.querySelectorAll('button').forEach(b=>b.disabled=v);applyKeyGate()}function applyKeyGate(){const sb=byId('scriptButton');if(sb)sb.disabled=busy||!serverScriptsSupported;const blocked=keyBlocked||dbBlocked||gameBlocked;document.querySelectorAll('[data-key-action="1"]').forEach(b=>b.disabled=busy||blocked);const kb=byId('keyButton');if(kb)kb.disabled=busy;const cb=byId('cleanupButton');if(cb)cb.disabled=busy}
 async function api(command,payload={},signal){const r=await fetch('/api/call',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command,payload}),signal});const x=await r.json().catch(()=>({ok:false,error:i18nFormat('error.invalid_json')}));if(!r.ok||!x.ok||x.result?.ok===false)throw new Error(x.error||x.result?.error||(r.ok?i18nFormat('common.failed'):('HTTP '+r.status)));return x}
 function resultOf(x){return x?.result?.result??x?.result}function writeLog(v){try{console.log(v)}catch(e){}}
-async function guarded(name,fn){if(busy)return;setBusy(true);try{const out=await fn();if(out!==undefined)writeLog(out);const r=resultOf(out);if(r?.state==='queued'||r?.state==='running'){toast(i18nFormat('result.pending',{action:i18nText(name)}));if(r.operation?.id)void watchOperation(name,r.operation.id)}else{toast(i18nFormat('result.ok',{action:i18nText(name)}))}}catch(e){writeLog({ok:false,error:e.message});toast(i18nFormat('result.failed',{action:i18nText(name),error:i18nText(e.message)}))}finally{setBusy(false)}}
+async function guarded(name,fn,formatSuccess){
+ if(busy)return;
+ setBusy(true);
+ try{
+  const out=await fn();
+  if(out!==undefined)writeLog(out);
+  const result=resultOf(out);
+  if(result?.state==='queued'||result?.state==='running'){
+   toast(i18nFormat('result.pending',{action:i18nText(name)}));
+   if(result.operation?.id)void watchOperation(name,result.operation.id);
+  }else{
+   toast(formatSuccess ? formatSuccess(result) : i18nFormat('result.ok',{action:i18nText(name)}));
+  }
+ }catch(e){
+  writeLog({ok:false,error:e.message});
+  toast(i18nFormat('result.failed',{action:i18nText(name),error:i18nText(e.message)}));
+ }finally{
+  setBusy(false);
+ }
+}
 async function refreshActionState(){try{await Promise.all([refreshStatus(),refreshScheduler(),refreshRobots()])}catch(e){writeLog({ok:false,error:e.message})}}
 async function watchOperation(name,id){
   const deadline=Date.now()+120000;
@@ -142,7 +161,14 @@ async function submitMarketCollect(){closeModal();await guarded('Market recycle'
 async function submitMarketRestock(){await guarded('Market restock',async()=>({auction:await api('marketRestockOnce',{market:'auction',continue_on_error:true}),cera:await api('marketRestockOnce',{market:'cera',continue_on_error:true})}))}
 async function submitMarketClearStock(){closeModal();await guarded('Market clear stock',async()=>api('marketClearSystemStock',{}))}
 async function submitMarketItemInfo(){closeModal();await guarded('Market iteminfo',async()=>api('marketSyncItemInfo',{}))}
-async function submitMarketAuctionGuard(){closeModal();await guarded('Auction guard',async()=>{const x=await api('marketInstallAuctionGuard',{});const r=resultOf(x)||{};toast(r.changed?i18nFormat('message.guard_installed'):(r.message?i18nText(r.message):i18nFormat('message.guard_exists')));return x})}
+async function submitMarketAuctionGuard(){
+ closeModal();
+ await guarded('Auction guard',()=>api('marketInstallAuctionGuard',{}),result=>{
+  if(result?.changed)return i18nFormat('message.guard_installed');
+  if(result?.installed)return i18nFormat('message.guard_exists');
+  return i18nText(result?.message||'dp2 script not found; auction guard is not applicable');
+ });
+}
 async function submitMarketMemoryPatch(){closeModal();await guarded('Auction memory patch',async()=>{const x=await api('marketPatchAuctionMemory',{});const r=resultOf(x)||{};const ok=(r.entries||[]).filter(e=>e.ok).length;toast(i18nFormat('message.memory_patch_result',{ok,total:(r.entries||[]).length||0,pid:r.pid||'-'}));return x})}
 async function openPartyCompatDialog(){await guarded('Party',async()=>{const x=await fetch('/api/party-compat').then(r=>r.json());if(!x.ok)throw new Error(x.error||i18nFormat('error.status_failed'));const s=x.result||{};const detail=[i18nText(s.state||'-')];if(s.next_retry_sec)detail.push(i18nFormat('party.retry',{seconds:s.next_retry_sec}));if(s.fail_count)detail.push(i18nFormat('party.failures',{count:s.fail_count}));const msg=s.message?('<div class="muted" style="grid-column:1/-1">'+escapeHTML(i18nText(s.message))+'</div>'):'';const body='<div class="formgrid"><label>Desired</label><div>'+escapeHTML(i18nFormat(s.desired_enabled?'common.on':'common.off'))+'</div><label>Actual</label><div>'+escapeHTML(detail.join(' / '))+'</div><label>Game process</label><div>PID '+escapeHTML(s.pid||'-')+' / '+escapeHTML(i18nFormat('party.port',{port:s.port||'-'}))+'</div><label>Skills</label><label><input id="partySkillEnabled" type="checkbox" '+(s.skill_enabled?'checked':'')+'> Cast</label><label>Account start</label><input class="party-account-input" id="partyCompatStart" type="number" min="1" max="4294967295" value="'+escapeHTML(s.account_start||17000000)+'"><label>Account end</label><input class="party-account-input" id="partyCompatEnd" type="number" min="1" max="4294967295" value="'+escapeHTML(s.account_end||17001000)+'">'+msg+'</div>';showModal('Party',body,'<button onclick="submitPartyCompat(\'off\')">Off</button><button class="primary" onclick="submitPartyCompat(\'on\')">On</button>');return x})}
 async function submitPartyCompat(action){const account_start=Math.floor(Number(byId('partyCompatStart').value||0)),account_end=Math.floor(Number(byId('partyCompatEnd').value||0)),skill_enabled=!!byId('partySkillEnabled')?.checked;if(!account_start||account_end<=account_start){toast(i18nFormat('result.failed',{action:i18nFormat('operation.party_patch'),error:i18nFormat('validation.account_range')}));return}closeModal();await guarded(i18nFormat('operation.party_patch')+' '+i18nFormat(action==='on'?'common.on':'common.off'),async()=>{const x=await fetch('/api/party-compat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,account_start,account_end,skill_enabled})}).then(r=>r.json());if(!x.ok)throw new Error(x.error||i18nFormat('error.update_failed'));return x})}

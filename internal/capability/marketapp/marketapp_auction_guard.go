@@ -74,11 +74,17 @@ function DP2_AUCTION_SEARCH_HOOK_GUARD_REPLACE(target, ignoredReplacement) {
 
 `
 
-// AuctionSearchGuardPath follows the existing service-root convention on the
-// Windows ELF host; ordinary Linux installations keep their original path.
+// AuctionSearchGuardPath locates DP2 alongside a configured home/neople tree.
 func AuctionSearchGuardPath(serviceRoot string) string {
 	if runtime.GOOS == "windows" && hostprofile.Enabled() && serviceRoot != "" {
 		return filepath.Join(filepath.Dir(filepath.Dir(serviceRoot)), "dp2", "df_game_r.js")
+	}
+	if runtime.GOOS == "linux" {
+		root := filepath.Clean(serviceRoot)
+		home := filepath.Dir(root)
+		if filepath.IsAbs(root) && filepath.Base(root) == "neople" && filepath.Base(home) == "home" {
+			return filepath.Join(filepath.Dir(home), "dp2", "df_game_r.js")
+		}
 	}
 	return defaultDFGameRJSPath
 }
