@@ -24,8 +24,10 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 	case 27:
 		if r.State == StateRun && packet.flag == 0 {
 			if _, _, _, err := parseRecvPacket(r.Cipher, packet.data, packet.isAnti); err == nil {
+				now := time.Now()
 				r.partyDungeonLoading = true
-				r.reportPartyLoadingUnsafe(time.Now(), packet.typ)
+				r.cancelPartyDungeonReliableUnsafe(now)
+				r.reportPartyLoadingUnsafe(now, packet.typ)
 			}
 		}
 	case 28, 29:

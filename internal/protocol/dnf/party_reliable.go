@@ -210,15 +210,12 @@ func (r *RobotVo) partyReliablePurposePendingUnsafe(slot byte, prefix string) bo
 }
 
 func (r *RobotVo) cancelPartyDungeonReliableUnsafe(now time.Time) {
-	for slot := byte(0); slot < 4; slot++ {
-		peer := r.partyPeerForSlotUnsafe(slot)
-		if !partyPeerIdentityKnown(peer) {
-			continue
-		}
-		for route := byte(1); route <= 2; route++ {
+	for slot := range r.partyReliablePending {
+		for route := 1; route <= 2; route++ {
 			for i := range r.partyReliablePending[slot][route] {
 				pending := &r.partyReliablePending[slot][route][i]
-				if pending.purpose != "follow" && !strings.HasPrefix(pending.purpose, "skill-") {
+				// All queued reliable actor packets are scoped to the dungeon room.
+				if pending.purpose == "dungeon-cancel" {
 					continue
 				}
 				// A room change cancels actor actions, not the peer's transport
