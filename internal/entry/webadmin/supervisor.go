@@ -1,7 +1,6 @@
 package webadmin
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,6 +13,7 @@ import (
 )
 
 const webAdminShutdownTimeout = 6 * time.Second
+const MaxSupervisorConfigBytes = 1 << 20
 
 func StartSupervisor(cfg *config.SysConfig) func() {
 	stop := make(chan struct{})
@@ -21,17 +21,8 @@ func StartSupervisor(cfg *config.SysConfig) func() {
 	go func() {
 		defer close(done)
 		for {
-			cmd := newCommand(cfg)
-			if cmd == nil {
-				return
-			}
-			requestStop, release, err := prepareWebShutdown(cmd)
+			cmd, lifetime, err := startChild(cfg)
 			if err != nil {
-				foundationlog.Robotf("web admin shutdown channel failed: %v\n", err)
-				return
-			}
-			if err := cmd.Start(); err != nil {
-				release()
 				foundationlog.Robotf("web admin start failed: %v\n", err)
 				select {
 				case <-stop:
@@ -49,10 +40,8 @@ func StartSupervisor(cfg *config.SysConfig) func() {
 			go func() { waitCh <- cmd.Wait() }()
 			select {
 			case <-stop:
+				_ = lifetime.Close()
 				if cmd.Process != nil {
-					if err := requestStop(); err != nil {
-						foundationlog.Robotf("web admin stop request failed pid=%d err=%v\n", pid, err)
-					}
 					select {
 					case <-waitCh:
 					case <-time.After(webAdminShutdownTimeout):
@@ -61,10 +50,9 @@ func StartSupervisor(cfg *config.SysConfig) func() {
 						<-waitCh
 					}
 				}
-				release()
 				return
 			case err := <-waitCh:
-				release()
+				_ = lifetime.Close()
 				foundationlog.Robotf("web admin exited pid=%d err=%v; restarting\n", pid, err)
 				select {
 				case <-stop:
@@ -80,22 +68,40 @@ func StartSupervisor(cfg *config.SysConfig) func() {
 	}
 }
 
-func newCommand(cfg *config.SysConfig) *exec.Cmd {
+func startChild(cfg *config.SysConfig) (*exec.Cmd, *os.File, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		foundationlog.Robotf("web admin executable lookup failed: %v\n", err)
-		return nil
+		return nil, nil, err
 	}
 	robotAddr := fmt.Sprintf("127.0.0.1:%d", cfg.RobotPort)
 	webAddr := fmt.Sprintf("0.0.0.0:%d", cfg.WebPort)
 	snapshot, err := json.Marshal(cfg)
 	if err != nil {
-		foundationlog.Robotf("web admin config snapshot failed: %v\n", err)
-		return nil
+		return nil, nil, err
 	}
-	cmd := process.BackgroundCommand(exe, "--web-admin", "--web-config-stdin", "--robot-addr", robotAddr, "--web-addr", webAddr)
-	cmd.Stdin = bytes.NewReader(snapshot)
+	if len(snapshot) > MaxSupervisorConfigBytes {
+		return nil, nil, fmt.Errorf("web admin config snapshot exceeds %d bytes", MaxSupervisorConfigBytes)
+	}
+	readEnd, writeEnd, err := os.Pipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer readEnd.Close()
+	cmd := process.BackgroundCommand(exe, "--web-admin", "--web-parent-stdin", "--robot-addr", robotAddr, "--web-addr", webAddr)
+	cmd.Stdin = readEnd
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	return cmd
+	if err := cmd.Start(); err != nil {
+		_ = writeEnd.Close()
+		return nil, nil, err
+	}
+	// Only the parent owns the writer. A crash closes it in the kernel even
+	// when the supervisor never gets a chance to request shutdown.
+	if _, err := writeEnd.Write(append(snapshot, '\n')); err != nil {
+		_ = writeEnd.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, nil, err
+	}
+	return cmd, writeEnd, nil
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"flag"
 	"fmt"
@@ -46,6 +47,7 @@ func runMain() int {
 	robotAddr := flag.String("robot-addr", "", "robot TCP address for web admin")
 	webAddr := flag.String("web-addr", "", "web admin listen address")
 	webConfigStdin := flag.Bool("web-config-stdin", false, "read the parent runtime config snapshot from stdin")
+	webParentStdin := flag.Bool("web-parent-stdin", false, "read a config line and stop when the parent closes stdin")
 	stopEventFlag := flag.String("stop-event", "", "Windows named event used for graceful stop")
 	readyEventFlag := flag.String("ready-event", "", "Windows event signaled after managed initialization")
 	checkGameKeysFlag := flag.String("check-game-keypair", "", "validate the key pair beside this game binary, then exit")
@@ -67,7 +69,7 @@ func runMain() int {
 	}
 
 	if *webAdminMode {
-		if err := runWebAdmin(*robotAddr, *webAddr, *webConfigStdin, *stopEventFlag, *configDirFlag); err != nil {
+		if err := runWebAdmin(*robotAddr, *webAddr, *webConfigStdin, *webParentStdin, *stopEventFlag, *configDirFlag); err != nil {
 			fmt.Fprintf(os.Stderr, "web admin failed: %v\n", err)
 			return 1
 		}
@@ -299,9 +301,20 @@ func runRobot(configOverride, readyEvent string, stopCh <-chan struct{}) (status
 	return 0
 }
 
-func runWebAdmin(robotAddr, webAddr string, configFromStdin bool, stopEvent, configOverride string) error {
+func runWebAdmin(robotAddr, webAddr string, configFromStdin, watchParent bool, stopEvent, configOverride string) error {
 	var cfg *config.SysConfig
-	if configFromStdin {
+	var parent *bufio.Reader
+	if watchParent {
+		parent = bufio.NewReaderSize(os.Stdin, webadmin.MaxSupervisorConfigBytes+1)
+		line, err := parent.ReadSlice('\n')
+		if err != nil {
+			return fmt.Errorf("read supervised web config: %w", err)
+		}
+		cfg = &config.SysConfig{}
+		if err := config.DecodeJSONBytes(line, cfg); err != nil {
+			return fmt.Errorf("decode supervised web config: %w", err)
+		}
+	} else if configFromStdin {
 		cfg = &config.SysConfig{}
 		if err := config.DecodeJSONLimit(os.Stdin, 1<<20, cfg); err != nil {
 			return fmt.Errorf("decode parent runtime config snapshot: %w", err)
@@ -335,6 +348,13 @@ func runWebAdmin(robotAddr, webAddr string, configFromStdin bool, stopEvent, con
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if parent != nil {
+		go func() {
+			// No messages follow the config line. EOF means the owner exited.
+			_, _ = parent.ReadByte()
+			stop()
+		}()
+	}
 	if stopEvent != "" {
 		stopped, err := process.WaitForStopEvent(stopEvent)
 		if err != nil {

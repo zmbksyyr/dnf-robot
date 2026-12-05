@@ -152,6 +152,30 @@ func TestMarkOnlineHealthyClearsHealthWithoutChangingSchedule(t *testing.T) {
 	}
 }
 
+func TestReconnectDelayForPreviouslyConfirmedSession(t *testing.T) {
+	runtime := &partyWaitRuntime{}
+	a := NewActor(1, ModeManual, runtime)
+	a.resetForUID(101)
+	config := robotconfig.RuntimeConfig{ReconnectDelayMS: 2000, OnlineConfirmTimeoutMS: 60000}
+	now := time.Now()
+	a.setLastOnlineTry(now)
+	if !a.onlineConfirmPending(101, now.Add(2*time.Second), config) {
+		t.Fatal("an initial login can still be queued during the confirmation window")
+	}
+	a.markOnlineHealthy()
+	a.setLastOnlineTry(now)
+	if !a.onlineConfirmPending(101, now.Add(time.Second), config) {
+		t.Fatal("an established actor must respect its reconnect delay")
+	}
+	if a.onlineConfirmPending(101, now.Add(2*time.Second), config) {
+		t.Fatal("an established actor with no runtime session can retry after the reconnect delay")
+	}
+	runtime.status = robotcap.RuntimeStatus{UID: 101, StateName: robotcap.RuntimeStateLogin}
+	if !a.onlineConfirmPending(101, now.Add(2*time.Second), config) {
+		t.Fatal("a reconnect with an active login still needs confirmation")
+	}
+}
+
 func TestActorPollIntervalUsesCurrentNormalizedValue(t *testing.T) {
 	tests := []struct {
 		milliseconds int

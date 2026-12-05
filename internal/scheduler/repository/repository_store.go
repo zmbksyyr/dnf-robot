@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -84,7 +85,13 @@ func (r *SQLRepository) ReplaceStoreStall(uid int, title string, items []storeca
 	if uid <= 0 {
 		return storecap.StallResult{}, fmt.Errorf("invalid store stall uid=%d", uid)
 	}
-	tx, err := r.db.Begin()
+	return retryStoreDeadlock(func() (storecap.StallResult, error) {
+		return r.replaceStoreStall(uid, title, items)
+	})
+}
+
+func (r *SQLRepository) replaceStoreStall(uid int, title string, items []storecap.StallItem) (storecap.StallResult, error) {
+	tx, err := r.db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return storecap.StallResult{}, fmt.Errorf("begin store stall replacement uid=%d: %w", uid, err)
 	}
@@ -160,9 +167,28 @@ func (r *SQLRepository) EnsureStorePermission(uid, cid int) (storecap.Permission
 		return storecap.PermissionStatus{}, err
 	}
 	if _, err := r.ClearTradePunish(uid); err != nil {
-		return storecap.PermissionStatus{}, err
+		return storecap.PermissionStatus{}, fmt.Errorf("clear trade punishment uid=%d: %w", uid, err)
 	}
-	tx, err := r.db.Begin()
+	return retryStoreDeadlock(func() (storecap.PermissionStatus, error) {
+		return r.writeStorePermission(uid, cid)
+	})
+}
+
+func retryStoreDeadlock[T any](attempt func() (T, error)) (T, error) {
+	for tries := 1; ; tries++ {
+		result, err := attempt()
+		var mysqlErr *mysql.MySQLError
+		if tries == 4 || !errors.As(err, &mysqlErr) || mysqlErr.Number != 1213 {
+			return result, err
+		}
+		// InnoDB has rolled back the victim. Retry the whole transaction.
+		time.Sleep(time.Duration(tries) * 50 * time.Millisecond)
+	}
+}
+
+func (r *SQLRepository) writeStorePermission(uid, cid int) (storecap.PermissionStatus, error) {
+	// Avoid gap locks for missing rows when several actors are prepared together.
+	tx, err := r.db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return storecap.PermissionStatus{}, fmt.Errorf("begin store permission uid=%d cid=%d: %w", uid, cid, err)
 	}
@@ -187,10 +213,10 @@ func (r *SQLRepository) EnsureStorePermission(uid, cid int) (storecap.Permission
 		{"DELETE FROM taiwan_login.dnf_event_entry WHERE event_id=50002 AND m_id=? AND charac_no=?", []interface{}{uid, cid}},
 		{"INSERT INTO taiwan_login.dnf_event_entry(event_id,m_id,occ_date,server_id,charac_no,obtain_date) VALUES(50002,?,NOW(),0,?,NOW())", []interface{}{uid, cid}},
 	}
-	for _, step := range steps {
+	for index, step := range steps {
 		if _, err := tx.Exec(step.query, step.args...); err != nil {
 			r.recordStorePermissionFailure(err, time.Now())
-			return storecap.PermissionStatus{}, err
+			return storecap.PermissionStatus{}, fmt.Errorf("write store permission uid=%d cid=%d step=%d: %w", uid, cid, index+1, err)
 		}
 	}
 	var status storecap.PermissionStatus

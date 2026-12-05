@@ -34,6 +34,7 @@ func (a *Actor) resetForUID(uid int) {
 	// A manual attachment reserves ownership; its explicit command decides
 	// when to log in. Otherwise attaching a batch bypasses the login/store pace.
 	a.onlineDesired = uid > 0 && a.mode == ModeAuto
+	a.onlineConfirmed = false
 	a.quarantined = false
 	if a.onlineDesired {
 		a.state = StateAssigned
@@ -59,6 +60,9 @@ func (a *Actor) releaseRequestedValue() bool {
 func (a *Actor) setOnlineDesired(v bool) {
 	a.stateMu.Lock()
 	a.onlineDesired = v
+	if !v {
+		a.onlineConfirmed = false
+	}
 	a.stateMu.Unlock()
 }
 
@@ -71,6 +75,7 @@ func (a *Actor) onlineDesiredValue() bool {
 func (a *Actor) markOnlineHealthy() {
 	a.stateMu.Lock()
 	a.failures = 0
+	a.onlineConfirmed = true
 	a.firstFailureAt = time.Time{}
 	a.lastOnlineTry = time.Time{}
 	a.stateMu.Unlock()
@@ -104,7 +109,13 @@ func (a *Actor) onlineConfirmPending(uid int, now time.Time, rc robotconfig.Runt
 	}
 	st, ok := a.runtime.Status(uid)
 	if !ok {
-		return true
+		// A fresh login may still be queued. After an established session
+		// disappears, let the actor retry after the configured reconnect delay
+		// instead of waiting the full initial login confirmation window.
+		a.stateMu.Lock()
+		confirmed := a.onlineConfirmed
+		a.stateMu.Unlock()
+		return !confirmed || now.Sub(lastOnlineTry) < time.Duration(max(rc.ReconnectDelayMS, 1000))*time.Millisecond
 	}
 	return st.DisconnectReason == 0 && (st.StateName == robotcap.RuntimeStateInit || st.StateName == robotcap.RuntimeStateLogin)
 }

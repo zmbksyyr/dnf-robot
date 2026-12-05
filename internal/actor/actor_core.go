@@ -35,6 +35,7 @@ type Actor struct {
 	busyKind         string
 	releaseRequested bool
 	onlineDesired    bool
+	onlineConfirmed  bool
 	quarantined      bool
 }
 
