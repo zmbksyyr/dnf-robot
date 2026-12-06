@@ -175,9 +175,6 @@ func (world *partyDungeonWorld) observeFromLeader(body []byte, now time.Time, le
 				if entry.entity == leader {
 					pending := &world.nextLeader
 					if pending.room != room {
-						if entry.mode(9) >= 2 || entry.mode(10) >= 2 {
-							continue
-						}
 						*pending = partyDungeonActor{room: room}
 					}
 					pending.position = pending.position.apply(entry)

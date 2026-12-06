@@ -52,7 +52,14 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 			r.partyDungeonRoomAt = time.Time{}
 		}
 		now := time.Now()
+		leader := r.partyPeerForSlotUnsafe(0)
+		leaderRef := partyDungeonPlayerReference(leader.uniqueID)
 		earlyLeader := r.partyDungeonWorld.nextLeader
+		if !r.partyDungeonWorld.roomKnown {
+			// Between START_GAME and the first START_MAP, motion is stored
+			// directly on the actor because there is no confirmed grid yet.
+			earlyLeader = r.partyDungeonWorld.actors[leaderRef]
+		}
 		r.markPartyDungeonEnteredUnsafe(now)
 		if packet.typ == 28 {
 			// A new entry replaces the previous definition even when its body
@@ -63,16 +70,14 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 			world := &r.partyDungeonWorld
 			// START_MAP begins with the battle field's current grid X and Y.
 			world.room, world.roomKnown = [2]byte{roomBody[0], roomBody[1]}, true
-			leader := r.partyPeerForSlotUnsafe(0)
 			if r.shouldFollowPartyPeerUnsafe(leader) && earlyLeader.room == world.room &&
 				!earlyLeader.seenAt.IsZero() && now.Sub(earlyLeader.seenAt) <= partyDungeonActivityTimeout {
 				if world.actors == nil {
 					world.actors = make(map[[4]byte]partyDungeonActor)
 				}
-				ref := partyDungeonPlayerReference(leader.uniqueID)
-				actor := world.actors[ref]
+				actor := world.actors[leaderRef]
 				actor.room, actor.position, actor.seenAt = earlyLeader.room, earlyLeader.position, earlyLeader.seenAt
-				world.actors[ref] = actor
+				world.actors[leaderRef] = actor
 			}
 			monsters := world.loadRoomMonsters(roomBody)
 			world.objectives = shared.DungeonObjectsForMap(mapID)

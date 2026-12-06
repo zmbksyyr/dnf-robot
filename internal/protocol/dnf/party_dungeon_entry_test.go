@@ -22,9 +22,12 @@ func TestStartMapPreservesEarlyLeaderPositionAndDiscardsOldRoomMotion(t *testing
 		copy(body[:2], room[:])
 		r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, body))
 	}
-	motion := func(entity [4]byte, room [2]byte, sequence uint32, x, y float32, reliable bool) {
+	motion := func(entity [4]byte, room [2]byte, sequence uint32, x, y float32, reliable bool, retainAxis ...int) {
 		entry := partyDungeonMotion{entity: entity, controller: entity, modes: 0x415555, flags: [3]byte{room[0], room[1], 0x10}}
 		entry.values[9], entry.values[10] = math.Float32bits(x), math.Float32bits(y)
+		for _, axis := range retainAxis {
+			entry.modes |= 2 << (2 * (9 + axis))
+		}
 		body, ok := buildPartyDungeonMotion([]partyDungeonMotion{entry})
 		if !ok {
 			t.Fatal("could not build player motion")
@@ -35,12 +38,18 @@ func TestStartMapPreservesEarlyLeaderPositionAndDiscardsOldRoomMotion(t *testing
 			r.buildPartyTQOSRepliesUnsafe(buildPartyUnreliablePacket(sequence, 0, 0, body), 1, peer)
 		}
 	}
+	r.markPartyDungeonEnteredUnsafe(time.Now())
+	motion(leader, first, 0, 408, 299, false)
 	startMap(first)
+	if pos := r.partyDungeonWorld.actors[leader].position; pos.known&3 != 3 || pos.x != 408 || pos.y != 299 {
+		t.Fatalf("first room lost early leader position: %+v", pos)
+	}
 	motion(self, first, 1, 415, 300, false)
 	motion(leader, first, 2, 410, 300, false)
 	// The leader's reliable room position may be ACKed before the game TCP
 	// notification. Old-room UDP can still arrive on either side of it.
-	motion(leader, next, 8, 410, 185, true)
+	motion(leader, next, 8, 410, 0, true, 1)
+	motion(leader, next, 9, 0, 185, true, 0)
 	motion(leader, first, 3, 410, 305, false)
 	startMap(next)
 	motion(leader, first, 4, 410, 306, false)
