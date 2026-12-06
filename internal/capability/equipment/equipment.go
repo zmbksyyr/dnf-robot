@@ -121,11 +121,11 @@ func AvatarUsableByJob(item shared.EquipmentCatalogItem, job int) bool {
 	return false
 }
 
-// AvatarRenderable filters PVF records explicitly marked as broken. Do not
+// AvatarRenderable selects a standalone look for a generated character. Do not
 // infer validity from outfit style: tattoos, swimwear and beach pieces are
 // legitimate avatars.
 func AvatarRenderable(item shared.EquipmentCatalogItem) bool {
-	if item.ID == 0 {
+	if item.ID == 0 || item.ClearAvatar {
 		return false
 	}
 	meta := strings.ToLower(strings.TrimSpace(item.Name + " " + item.Path + " " + item.Icon))

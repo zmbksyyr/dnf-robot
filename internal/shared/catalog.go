@@ -37,6 +37,9 @@ type EquipmentCatalogItem struct {
 	RecipeTargetID int                 `json:"recipe_target_id,omitempty"`
 	Resources      *EquipmentResources `json:"resources,omitempty"`
 
+	// Clear avatars have no appearance until the player binds a look.
+	ClearAvatar bool `json:"clear_avatar,omitempty"`
+
 	// Native eligibility also requires a resolved character-item replacement.
 	// The script declaration alone does not supply the active replacement list.
 	CharacterItemCheck bool `json:"character_item_check,omitempty"`

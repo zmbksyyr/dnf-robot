@@ -73,6 +73,12 @@ func TestEquipmentExplicitJobsOverridePathFallback(t *testing.T) {
 	item = shared.EquipmentCatalogItem{ItemType: 23, UseJob: []int{4}}
 	applyEquipmentPathJob(&item, 14)
 	assertIntSlice(t, item.UseJob, []int{14})
+
+	for _, jobs := range [][]int{{3, 10}, {0, 9}} {
+		item = shared.EquipmentCatalogItem{ItemType: 23, UseJob: jobs}
+		applyEquipmentPathJob(&item, jobs[0])
+		assertIntSlice(t, item.UseJob, jobs)
+	}
 }
 
 func TestResolvePVFItemSetKeysJoinsMasterMembersAndPackageExtras(t *testing.T) {

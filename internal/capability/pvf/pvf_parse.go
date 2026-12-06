@@ -481,7 +481,15 @@ func applyEquipmentPathJob(item *shared.EquipmentCatalogItem, pathJob int) {
 		return
 	}
 	if item.ItemType >= 20 && item.ItemType <= 29 {
-		item.UseJob = []int{pathJob}
+		// The path identifies the avatar sprite family. Some jobs explicitly
+		// share those sprites (swordman/dark knight and mage/creator).
+		jobs := []int{pathJob}
+		for _, job := range item.UseJob {
+			if (pathJob == 0 && job == 9) || (pathJob == 3 && job == 10) {
+				jobs = appendUniqueInt(jobs, job)
+			}
+		}
+		item.UseJob = jobs
 		return
 	}
 	if len(item.UseJob) == 0 {

@@ -29,8 +29,8 @@ type pvfManifest struct {
 	Runtime           interface{} `json:"runtime,omitempty"`
 }
 
-// Version 45 retains both equipment combat modes and the ten-field old-stat mask.
-const pvfExportVersion = 47
+// Version 48 exports clear avatars and shared avatar job eligibility.
+const pvfExportVersion = 48
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16

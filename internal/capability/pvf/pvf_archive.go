@@ -367,6 +367,8 @@ func extractItemList(a *pvfArchive, listPath, prefix string, stackable bool) []s
 				item.Grade = atoi(nextLine(lines, i))
 			case "[required skill]":
 				item.RequiredSkill = atoi(nextLine(lines, i))
+			case "[clear avatar]":
+				item.ClearAvatar = atoi(nextLine(lines, i)) != 0
 			case "[character item check]":
 				item.CharacterItemCheck = true
 			case "[stack limit]":
