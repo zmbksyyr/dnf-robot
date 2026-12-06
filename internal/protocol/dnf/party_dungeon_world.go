@@ -1,6 +1,7 @@
 package dnf
 
 import (
+	"bytes"
 	"encoding/binary"
 	"math"
 	"time"
@@ -58,11 +59,51 @@ type partyDungeonWorld struct {
 	entryFromKnown bool
 	room           [2]byte
 	roomKnown      bool
+	visited        map[[2]byte]bool
+	lastArrival    map[byte]uint32
 	nextLeader     partyDungeonActor
 	target         [4]byte
 	targetAttackAt time.Time
 	navigation     partyDungeonNavigation
 	objectives     []shared.DungeonObject
+}
+
+// The leader can walk back into a previously loaded room without another
+// START_MAP. The real client pairs its own arrival and full position in a
+// reliable frame. Ordinary movement may still be arriving from the old room.
+func (r *RobotVo) observePartyRoomArrivalUnsafe(frame []byte, peer partyIPPeer, route byte, now time.Time) {
+	world := &r.partyDungeonWorld
+	if !world.roomKnown || frame[0] != 1 || len(frame) < 24 || binary.LittleEndian.Uint16(frame[9:11]) != 11 || frame[12] != 79 {
+		return
+	}
+	leader := partyDungeonPlayerReference(peer.uniqueID)
+	if !bytes.Equal(frame[11:22], buildPartyActorRecord(1, 79, leader[:])) {
+		return
+	}
+	size := int(binary.LittleEndian.Uint16(frame[22:24]))
+	if size > len(frame)-24 {
+		return
+	}
+	entries, ok := decodePartyDungeonMotion(frame[24 : 24+size])
+	if !ok || len(entries) != 1 || entries[0].entity != leader || entries[0].controller != leader ||
+		(partyDungeonPosition{}).apply(entries[0]).known&3 != 3 {
+		return
+	}
+	seq := binary.LittleEndian.Uint32(frame[1:5])
+	if last, seen := world.lastArrival[route]; seen && int32(seq-last) <= 0 {
+		return
+	}
+	if world.lastArrival == nil {
+		world.lastArrival = make(map[byte]uint32)
+	}
+	world.lastArrival[route] = seq
+	room := [2]byte(entries[0].flags[:2])
+	if room == world.room || !world.visited[room] || r.partyDungeonLoading {
+		return
+	}
+	r.markPartyDungeonEnteredUnsafe(now)
+	world.room, world.roomKnown = room, true
+	r.partyDungeonLoading = false
 }
 
 func (world *partyDungeonWorld) loadRoomMonsters(body []byte) int {

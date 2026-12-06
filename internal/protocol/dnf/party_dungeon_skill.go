@@ -89,7 +89,8 @@ func (r *RobotVo) markPartyDungeonEnteredUnsafe(now time.Time) {
 	} else if actor, ok := previous.actors[partyDungeonPlayerReference(r.partySelfPeer.uniqueID)]; ok && actor.position.known&3 == 3 {
 		from, known = actor.room, true
 	}
-	r.partyDungeonWorld = partyDungeonWorld{entryFrom: from, entryFromKnown: known}
+	r.partyDungeonWorld = partyDungeonWorld{entryFrom: from, entryFromKnown: known,
+		visited: previous.visited, lastArrival: previous.lastArrival}
 	r.characterResources.syncPending = true
 	// Resources belong to the character, not the room's coordinate system.
 	for ref, actor := range previous.actors {

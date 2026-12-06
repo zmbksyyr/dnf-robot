@@ -47,6 +47,68 @@ func TestPlacementAfterLeaderReturnsThroughClearedRoom(t *testing.T) {
 	}
 }
 
+func TestClearedRoomReturnUsesLeadersReliableArrival(t *testing.T) {
+	r := NewRobotVo(nil)
+	r.State, r.Cipher, r.Conn = StateRun, newPartyTestCipher(t), &captureSessionConn{}
+	r.partySelfPeer = partyIPPeer{uniqueID: 2534, slot: 1, slotKnown: true}
+	peer := partyIPPeer{uniqueID: 976, slot: 0, slotKnown: true}
+	r.partyPeers[0] = peer
+	sender, receiver := comboTestTransport(t, r)
+	for _, y := range []byte{0, 1} {
+		body := mustPartyHex(t, capturedRoomBody)
+		body[0], body[1] = 0, y
+		r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, body))
+		r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 30, make([]byte, 8)))
+	}
+	// The real leader returns through the north gate. A late position
+	// without the leader's arrival must not change the active room.
+	frame := mustPartyHex(t, "018d1b00002d0000000b00014f00fe5dae946f7fae7d1e0001040027ee86ec7f6f7fae7d6f7fae7d7e7e6e2b2b3f7efe663a7e7ed53d")
+	bodies, ok := partyDungeonFrameBodies(frame)
+	if !ok || len(bodies) != 2 {
+		t.Fatal("invalid return capture")
+	}
+	r.buildPartyTQOSRepliesUnsafe(buildPartyUnreliablePacket(1, 0, 0, bodies[1]), 1, peer)
+	if r.partyDungeonWorld.room != [2]byte{0, 1} {
+		t.Fatal("late motion changed rooms")
+	}
+	r.buildPartyTQOSRepliesUnsafe(frame, 1, peer)
+	r.flushPartyDungeonFollowUnsafe(sender, time.Now())
+	if r.partyDungeonWorld.room != [2]byte{0, 0} || r.partyDungeonLoading {
+		t.Fatalf("still in room %v after reliable return", r.partyDungeonWorld.room)
+	}
+	buf := make([]byte, 1024)
+	receiver.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	n, _, err := receiver.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies, ok = partyDungeonFrameBodies(buf[:n])
+	if !ok || buf[0] != 1 || len(bodies) == 0 {
+		t.Fatalf("missing reliable placement in previously visited room: %x", buf[:n])
+	}
+	entries, ok := decodePartyDungeonMotion(bodies[len(bodies)-1])
+	if !ok || len(entries) != 1 || entries[0].entity != partyDungeonPlayerReference(2534) ||
+		[2]byte(entries[0].flags[:2]) != [2]byte{0, 0} {
+		t.Fatalf("wrong member or room after return: %+v", entries)
+	}
+	// A delayed reliable entry for the room just left is acknowledged
+	// by the transport, but must not undo the leader's newer arrival.
+	leaderRecords, _ := partyDungeonFrameBodies(frame)
+	motion, _ := decodePartyDungeonMotion(leaderRecords[1])
+	motion[0].flags[1] = 1
+	leaderRecords[1], _ = buildPartyDungeonMotion(motion)
+	r.buildPartyTQOSRepliesUnsafe(buildPartyReliablePacket(0x1b8c, 0, 0, leaderRecords), 1, peer)
+	if r.partyDungeonWorld.room != [2]byte{0, 0} {
+		t.Fatal("late reliable entry undid the return")
+	}
+	motion[0].flags[1] = 2
+	leaderRecords[1], _ = buildPartyDungeonMotion(motion)
+	r.buildPartyTQOSRepliesUnsafe(buildPartyReliablePacket(0x1b8e, 0, 0, leaderRecords), 1, peer)
+	if r.partyDungeonWorld.room != [2]byte{0, 0} {
+		t.Fatal("entered an unexplored room before START_MAP")
+	}
+}
+
 func TestStartMapPreservesEarlyLeaderPositionAndDiscardsOldRoomMotion(t *testing.T) {
 	r := NewRobotVo(nil)
 	r.State, r.Cipher, r.Conn = StateRun, newPartyTestCipher(t), &captureSessionConn{}

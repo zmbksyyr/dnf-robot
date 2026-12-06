@@ -169,6 +169,7 @@ func (r *RobotVo) buildPartyTQOSRepliesUnsafe(payload []byte, route byte, peer p
 			}
 		}
 		if r.shouldFollowPartyPeerUnsafe(peer) {
+			r.observePartyRoomArrivalUnsafe(frame, peer, route, now)
 			r.rememberPartyDungeonActivityUnsafe(frame, route, peer, now)
 			r.observePartyDungeonFrameUnsafe(frame, peer, now)
 			r.queuePartyDungeonFollowUnsafe(frame, peer, now)

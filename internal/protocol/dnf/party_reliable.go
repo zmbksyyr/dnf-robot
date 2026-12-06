@@ -165,6 +165,9 @@ func (r *RobotVo) resetPartyTQOSRouteUnsafe(slot, route byte) {
 	r.partyTQOSReplies[slot][route] = partyTQOSReliableReply{}
 	r.partyReliablePending[slot][route] = nil
 	r.partyTQOSReceived[slot][route] = partyTQOSReceiveWindow{}
+	if slot == 0 {
+		delete(r.partyDungeonWorld.lastArrival, route)
+	}
 	r.partyTQOSEpochs[slot][route] = partyTQOSEpoch{}
 	r.partyTQOSCodecs[slot][route] = partyTQOSCodec{}
 	r.partyTQOSCodecKnown[slot][route] = false

@@ -16,14 +16,7 @@ func buildPartyUseSkillBody(unique uint16, skill, level byte, mp int32) []byte {
 	copy(payload, ref[:])
 	payload[4], payload[5] = skill, level
 	binary.LittleEndian.PutUint32(payload[6:10], uint32(mp))
-	body := make([]byte, 7+len(payload))
-	body[0], body[1] = 2, 25
-	checksum := partyPayloadChecksum(payload)
-	copy(body[3:7], checksum[:])
-	for i, value := range payload {
-		body[7+i] = value ^ 0x7e
-	}
-	return body
+	return buildPartyActorRecord(2, 25, payload)
 }
 
 func (r *RobotVo) sendPartySkillCastUnsafe(conn *net.UDPConn, now time.Time, candidate partySkillCandidate) bool {
@@ -70,8 +63,12 @@ func buildPartyResourceBody(command byte, unique uint16, value int32) []byte {
 	if command == 12 {
 		binary.LittleEndian.PutUint32(payload[12:], 0xffffffff)
 	}
-	body := make([]byte, 7+size)
-	body[0], body[1] = 2, command
+	return buildPartyActorRecord(2, command, payload)
+}
+
+func buildPartyActorRecord(kind, command byte, payload []byte) []byte {
+	body := make([]byte, 7+len(payload))
+	body[0], body[1] = kind, command
 	checksum := partyPayloadChecksum(payload)
 	copy(body[3:7], checksum[:])
 	for i, value := range payload {

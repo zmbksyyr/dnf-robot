@@ -55,9 +55,9 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 		leader := r.partyPeerForSlotUnsafe(0)
 		leaderRef := partyDungeonPlayerReference(leader.uniqueID)
 		earlyLeader := r.partyDungeonWorld.nextLeader
-		if !r.partyDungeonWorld.roomKnown {
-			// Between START_GAME and the first START_MAP, motion is stored
-			// directly on the actor because there is no confirmed grid yet.
+		if !r.partyDungeonWorld.roomKnown || roomBody != nil && r.partyDungeonWorld.room == [2]byte(roomBody[:2]) {
+			// The leader is already active before the first START_MAP, or
+			// when a later START_MAP confirms a locally observed return.
 			earlyLeader = r.partyDungeonWorld.actors[leaderRef]
 		}
 		r.markPartyDungeonEnteredUnsafe(now)
@@ -65,11 +65,17 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 			// A new entry replaces the previous definition even when its body
 			// is unavailable or ambiguous. Room-map notices do not replace it.
 			r.partyDungeonIdentity = r.selectDungeonDefinitionIdentityUnsafe(packet)
+			r.partyDungeonWorld.visited = nil
+			r.partyDungeonWorld.lastArrival = nil
 		}
 		if packet.typ == 29 {
 			world := &r.partyDungeonWorld
 			// START_MAP begins with the battle field's current grid X and Y.
 			world.room, world.roomKnown = [2]byte{roomBody[0], roomBody[1]}, true
+			if world.visited == nil {
+				world.visited = make(map[[2]byte]bool)
+			}
+			world.visited[world.room] = true
 			if r.shouldFollowPartyPeerUnsafe(leader) && earlyLeader.room == world.room &&
 				!earlyLeader.seenAt.IsZero() && now.Sub(earlyLeader.seenAt) <= partyDungeonActivityTimeout {
 				if world.actors == nil {
