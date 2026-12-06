@@ -56,6 +56,9 @@ type partyDungeonWorld struct {
 	hitRecoverAt   time.Time
 	entryFrom      [2]byte
 	entryFromKnown bool
+	room           [2]byte
+	roomKnown      bool
+	nextLeader     partyDungeonActor
 	target         [4]byte
 	targetAttackAt time.Time
 	navigation     partyDungeonNavigation
@@ -147,11 +150,15 @@ func (r *RobotVo) observePartyDungeonBodyUnsafe(body []byte, peer uint32, now ti
 		return
 	}
 	r.observePartyProjectileHitUnsafe(body, now)
-	r.partyDungeonWorld.observe(body, now)
+	r.partyDungeonWorld.observeFromLeader(body, now, partyDungeonPlayerReference(r.partyPeerForSlotUnsafe(0).uniqueID))
 	r.rememberPartyResourcesUnsafe()
 }
 
 func (world *partyDungeonWorld) observe(body []byte, now time.Time) {
+	world.observeFromLeader(body, now, [4]byte{})
+}
+
+func (world *partyDungeonWorld) observeFromLeader(body []byte, now time.Time, leader [4]byte) {
 	if entries, ok := decodePartyDungeonMotion(body); ok {
 		if world.actors == nil {
 			world.actors = make(map[[4]byte]partyDungeonActor)
@@ -162,6 +169,22 @@ func (world *partyDungeonWorld) observe(body []byte, now time.Time) {
 			}
 			actor := world.actors[entry.entity]
 			room := [2]byte{entry.flags[0], entry.flags[1]}
+			if world.roomKnown && room != world.room {
+				// The leader's next room can arrive over UDP before START_MAP.
+				// Keep its position apart from the active room's actors.
+				if entry.entity == leader {
+					pending := &world.nextLeader
+					if pending.room != room {
+						if entry.mode(9) >= 2 || entry.mode(10) >= 2 {
+							continue
+						}
+						*pending = partyDungeonActor{room: room}
+					}
+					pending.position = pending.position.apply(entry)
+					pending.seenAt = now
+				}
+				continue
+			}
 			if !actor.seenAt.IsZero() && actor.room != room {
 				// Retain fields belong to one room's coordinate system. A late
 				// delta from another room cannot inherit this room's coordinates.
@@ -383,6 +406,9 @@ func (world *partyDungeonWorld) targetable(self, ref [4]byte, actor partyDungeon
 func (world *partyDungeonWorld) combatRoom(self, leader [4]byte) ([2]byte, bool) {
 	owner := world.actors[self]
 	peer := world.actors[leader]
+	if world.roomKnown && (owner.room != world.room || peer.room != world.room || peer.position.known&3 != 3) {
+		return [2]byte{}, false
+	}
 	if owner.position.known&3 != 3 || peer.position.known&3 == 3 && peer.room != owner.room {
 		return [2]byte{}, false
 	}

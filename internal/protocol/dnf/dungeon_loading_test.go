@@ -146,7 +146,9 @@ func TestRoomActionsWaitForServerStartAndKeepObservedPosition(t *testing.T) {
 	r.partySelfPeer.uniqueID = 1
 	r.partyPeers[0].uniqueID = 2
 	sender, receiver := comboTestTransport(t, r)
-	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, mustPartyHex(t, capturedRoomBody)))
+	room := mustPartyHex(t, capturedRoomBody)
+	room[0], room[1] = 0, 0 // Match the captured leader movement below.
+	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, room))
 	// This real client position preceded type30 in the second entry capture.
 	// A loading client must still receive transport ACKs, but no actor replay.
 	body := mustPartyHex(t, "010400bbc431877f6f7f7c7e6f7f7c7e7e7e4e2b2b3f7efe983d7efed43d")
@@ -202,7 +204,7 @@ func TestRoomActionsWaitForServerStartAndKeepObservedPosition(t *testing.T) {
 		t.Fatalf("server start lost initial follower spacing: %+v", position)
 	}
 	// The next room must close the action gate again.
-	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, mustPartyHex(t, capturedRoomBody)))
+	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, room))
 	r.buildPartyTQOSRepliesUnsafe(buildPartyReliablePacket(2, 0, 0, [][]byte{body}), 1, r.partyPeers[0])
 	assertSilent()
 }

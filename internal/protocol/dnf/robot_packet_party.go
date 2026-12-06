@@ -51,16 +51,33 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 		} else {
 			r.partyDungeonRoomAt = time.Time{}
 		}
-		r.markPartyDungeonEnteredUnsafe(time.Now())
+		now := time.Now()
+		earlyLeader := r.partyDungeonWorld.nextLeader
+		r.markPartyDungeonEnteredUnsafe(now)
 		if packet.typ == 28 {
 			// A new entry replaces the previous definition even when its body
 			// is unavailable or ambiguous. Room-map notices do not replace it.
 			r.partyDungeonIdentity = r.selectDungeonDefinitionIdentityUnsafe(packet)
 		}
 		if packet.typ == 29 {
-			monsters := r.partyDungeonWorld.loadRoomMonsters(roomBody)
-			r.partyDungeonWorld.objectives = shared.DungeonObjectsForMap(mapID)
-			foundationlog.Robotf("[PARTY_DUNGEON_ROOM] uid=%d map=%d objectives=%d monsters=%d\n", r.UID, mapID, len(r.partyDungeonWorld.objectives), monsters)
+			world := &r.partyDungeonWorld
+			// START_MAP begins with the battle field's current grid X and Y.
+			world.room, world.roomKnown = [2]byte{roomBody[0], roomBody[1]}, true
+			leader := r.partyPeerForSlotUnsafe(0)
+			if r.shouldFollowPartyPeerUnsafe(leader) && earlyLeader.room == world.room &&
+				!earlyLeader.seenAt.IsZero() && now.Sub(earlyLeader.seenAt) <= partyDungeonActivityTimeout {
+				if world.actors == nil {
+					world.actors = make(map[[4]byte]partyDungeonActor)
+				}
+				ref := partyDungeonPlayerReference(leader.uniqueID)
+				actor := world.actors[ref]
+				actor.room, actor.position, actor.seenAt = earlyLeader.room, earlyLeader.position, earlyLeader.seenAt
+				world.actors[ref] = actor
+			}
+			monsters := world.loadRoomMonsters(roomBody)
+			world.objectives = shared.DungeonObjectsForMap(mapID)
+			foundationlog.Robotf("[PARTY_DUNGEON_ROOM] uid=%d map=%d room=(%d,%d) objectives=%d monsters=%d\n",
+				r.UID, mapID, world.room[0], world.room[1], len(world.objectives), monsters)
 		}
 		r.sendPartyFinishLoadingUnsafe(packet.typ)
 

@@ -1,10 +1,80 @@
 package dnf
 
 import (
+	"bytes"
+	"math"
 	"net"
 	"testing"
 	"time"
 )
+
+func TestStartMapPreservesEarlyLeaderPositionAndDiscardsOldRoomMotion(t *testing.T) {
+	r := NewRobotVo(nil)
+	r.State, r.Cipher, r.Conn = StateRun, newPartyTestCipher(t), &captureSessionConn{}
+	r.partySelfPeer = partyIPPeer{uniqueID: 1, slot: 1, slotKnown: true}
+	peer := partyIPPeer{uniqueID: 2, slot: 0, slotKnown: true}
+	r.partyPeers[0] = peer
+	sender, receiver := comboTestTransport(t, r)
+	self, leader := partyDungeonPlayerReference(1), partyDungeonPlayerReference(2)
+	first, next := [2]byte{1, 1}, [2]byte{1, 2}
+	startMap := func(room [2]byte) {
+		body := mustPartyHex(t, capturedRoomBody)
+		copy(body[:2], room[:])
+		r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, body))
+	}
+	motion := func(entity [4]byte, room [2]byte, sequence uint32, x, y float32, reliable bool) {
+		entry := partyDungeonMotion{entity: entity, controller: entity, modes: 0x415555, flags: [3]byte{room[0], room[1], 0x10}}
+		entry.values[9], entry.values[10] = math.Float32bits(x), math.Float32bits(y)
+		body, ok := buildPartyDungeonMotion([]partyDungeonMotion{entry})
+		if !ok {
+			t.Fatal("could not build player motion")
+		}
+		if reliable {
+			r.buildPartyTQOSRepliesUnsafe(buildPartyReliablePacket(sequence, 0, 0, [][]byte{body}), 1, peer)
+		} else {
+			r.buildPartyTQOSRepliesUnsafe(buildPartyUnreliablePacket(sequence, 0, 0, body), 1, peer)
+		}
+	}
+	startMap(first)
+	motion(self, first, 1, 415, 300, false)
+	motion(leader, first, 2, 410, 300, false)
+	// The leader's reliable room position may be ACKed before the game TCP
+	// notification. Old-room UDP can still arrive on either side of it.
+	motion(leader, next, 8, 410, 185, true)
+	motion(leader, first, 3, 410, 305, false)
+	startMap(next)
+	motion(leader, first, 4, 410, 306, false)
+	motion(self, first, 5, 415, 306, false)
+	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 30, make([]byte, 8)))
+	now := time.Now()
+	r.flushPartyDungeonFollowUnsafe(sender, now)
+
+	buf := make([]byte, 1024)
+	receiver.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	n, _, err := receiver.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("missing placement in server-confirmed room: %v", err)
+	}
+	bodies, ok := partyDungeonFrameBodies(buf[:n])
+	if !ok || buf[0] != 1 || len(bodies) != 1 {
+		t.Fatalf("expected one reliable placement record, got %x", buf[:n])
+	}
+	entries, ok := decodePartyDungeonMotion(bodies[0])
+	if !ok || len(entries) != 1 {
+		t.Fatalf("invalid placement: %+v", entries)
+	}
+	entry := entries[0]
+	position := (partyDungeonPosition{}).apply(entry)
+	if entry.entity != self || [2]byte{entry.flags[0], entry.flags[1]} != next || position.x != 410 || position.y != 265 {
+		t.Fatalf("wrong room or stale coordinates in placement: %+v %+v", entry, position)
+	}
+	firstFrame := bytes.Clone(buf[:n])
+	r.flushPartyReliableUnsafe(sender, now.Add(partyReliableRetryInitial))
+	n, _, err = receiver.ReadFromUDP(buf)
+	if err != nil || !bytes.Equal(buf[:n], firstFrame) {
+		t.Fatalf("unacknowledged placement did not retry unchanged: %x, %v", buf[:n], err)
+	}
+}
 
 func TestRoomEntryDoesNotReplayOldDeltaOrStandInReturnGate(t *testing.T) {
 	// Windows 2026-11-22 18:11:33: an old-room unreliable delta arrived

@@ -84,7 +84,9 @@ func (r *RobotVo) markPartyDungeonEnteredUnsafe(now time.Time) {
 	r.partyDungeonFollow = nil
 	previous := r.partyDungeonWorld
 	from, known := previous.entryFrom, previous.entryFromKnown
-	if actor, ok := previous.actors[partyDungeonPlayerReference(r.partySelfPeer.uniqueID)]; ok && actor.position.known&3 == 3 {
+	if previous.roomKnown {
+		from, known = previous.room, true
+	} else if actor, ok := previous.actors[partyDungeonPlayerReference(r.partySelfPeer.uniqueID)]; ok && actor.position.known&3 == 3 {
 		from, known = actor.room, true
 	}
 	r.partyDungeonWorld = partyDungeonWorld{entryFrom: from, entryFromKnown: known}

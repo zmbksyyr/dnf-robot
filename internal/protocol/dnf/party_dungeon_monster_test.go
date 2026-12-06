@@ -32,7 +32,7 @@ func TestRoomMonsterIdentitySurvivesPeerStatesAndExpiresWithRoom(t *testing.T) {
 	// tutorial reference. Motion and resource updates must retain its identity.
 	r.partyDungeonWorld.observeActorEvent(5, mustPartyHex(t, "11022b550801000094ae"), now)
 	r.partyDungeonWorld.observeActorEvent(12, mustPartyHex(t, "11022b55320000006400000000000000"), now)
-	entry := partyDungeonMotion{entity: first, controller: first, modes: 0x555555}
+	entry := partyDungeonMotion{entity: first, controller: first, modes: 0x555555, flags: [3]byte{0, 1, 0}}
 	body, _ := buildPartyDungeonMotion([]partyDungeonMotion{entry})
 	r.partyDungeonWorld.observe(body, now)
 	actor = r.partyDungeonWorld.actors[first]

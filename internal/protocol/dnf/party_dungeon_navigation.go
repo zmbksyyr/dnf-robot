@@ -54,6 +54,10 @@ type partyDungeonNavigation struct {
 func (world *partyDungeonWorld) planNavigation(self, leader [4]byte, now time.Time, attackDistance float32) (partyDungeonPosition, bool, bool) {
 	position := world.actors[self].position
 	leaderActor := world.actors[leader]
+	if world.roomKnown && (leaderActor.room != world.room || leaderActor.position.known&3 != 3) {
+		world.navigation.reason = "await-room-position"
+		return position, false, true
+	}
 	if leaderActor.position.known&3 == 3 && (!world.entryFromKnown || leaderActor.room != world.entryFrom) &&
 		(position.known&3 != 3 || world.actors[self].room == leaderActor.room) {
 		navigation := &world.navigation
@@ -65,7 +69,7 @@ func (world *partyDungeonWorld) planNavigation(self, leader [4]byte, now time.Ti
 	}
 	if position.known&3 != 3 {
 		world.navigation.reason = "self-unknown"
-		if !world.entryFromKnown {
+		if !world.entryFromKnown || world.roomKnown && world.room == world.entryFrom {
 			if position.known != 0 || leaderActor.position.known&3 != 3 {
 				return position, false, false
 			}
@@ -259,7 +263,11 @@ func (r *RobotVo) navigatePartyDungeonUnsafe(conn *net.UDPConn, now time.Time) b
 	}
 	var stateBody []byte
 	var err error
-	if running != navigation.running || running && r.partyDungeonWorld.actors[self].standing {
+	if move && !walking && r.partyDungeonWorld.roomKnown {
+		// The real client sends its initial room placement reliably. Losing a
+		// single position update can leave the remote actor in the last room.
+		_, err = r.sendPartyReliableUnsafe(conn, peer, r.partyDungeonFlags, [][]byte{body}, "room-position", now)
+	} else if running != navigation.running || running && r.partyDungeonWorld.actors[self].standing {
 		// Captured real-client transitions pair motion with state 14 (run) or
 		// state 0 (stop running) in one ordered reliable frame.
 		state := byte(0)
