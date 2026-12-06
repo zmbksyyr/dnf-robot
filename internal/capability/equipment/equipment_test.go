@@ -123,6 +123,12 @@ func TestEquipmentSlotsNeedRepairValidatesConfiguredSlots(t *testing.T) {
 	if EquipmentSlotsNeedRepair(raw, items, 50, 1, rc) {
 		t.Fatal("valid weapon was marked for repair")
 	}
+	for _, durability := range []uint16{0, 1, 19} {
+		binary.LittleEndian.PutUint16(raw[11:13], durability)
+		if EquipmentSlotsNeedRepair(raw, items, 50, 1, rc) {
+			t.Fatalf("normal durability %d was marked for repair", durability)
+		}
+	}
 	binary.LittleEndian.PutUint16(raw[11:13], 21)
 	if !EquipmentSlotsNeedRepair(raw, items, 50, 1, rc) {
 		t.Fatal("durability different from PVF value was accepted")
@@ -134,6 +140,31 @@ func TestEquipmentSlotsNeedRepairValidatesConfiguredSlots(t *testing.T) {
 	binary.LittleEndian.PutUint32(raw[2:6], 0)
 	if !EquipmentSlotsNeedRepair(raw, items, 50, 1, rc) {
 		t.Fatal("missing weapon was accepted")
+	}
+}
+
+func TestRepairEquipmentReplacesOnlyInvalidSlots(t *testing.T) {
+	items := []shared.EquipmentCatalogItem{
+		{ID: 100, ItemType: 1, Level: 50, UseJob: []int{2}},
+		{ID: 101, ItemType: 1, Level: 50, UseJob: []int{1}},
+		{ID: 102, ItemType: 2, Level: 50, UseJob: []int{1}, Durability: 30},
+	}
+	index := make(map[int]shared.EquipmentCatalogItem)
+	for _, item := range items {
+		index[item.ID] = item
+	}
+	rc := robotconfig.RuntimeConfig{EquipSlots: []int{1, 2}}
+	raw := make([]byte, 12*61)
+	binary.LittleEndian.PutUint32(raw[2:6], 100)
+	binary.LittleEndian.PutUint32(raw[63:67], 102)
+	binary.LittleEndian.PutUint16(raw[72:74], 12)
+	copy(raw[61+14:61+20], []byte{1, 2, 3, 4, 5, 6})
+	repaired := RepairEquipmentSlots(raw, items, index, 50, 1, rc, func(int) int { return 0 }, nil)
+	if binary.LittleEndian.Uint32(repaired[2:6]) != 101 {
+		t.Fatal("wrong-job weapon was retained")
+	}
+	if !bytes.Equal(repaired[61:], raw[61:]) || binary.LittleEndian.Uint32(raw[2:6]) != 100 {
+		t.Fatal("repair modified valid armor, unrelated slots or the input snapshot")
 	}
 }
 

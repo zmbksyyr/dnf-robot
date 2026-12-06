@@ -103,6 +103,7 @@ func (r *SQLRepository) RobotEquipmentRecords() ([]robotcap.EquipmentRecord, err
 		JOIN taiwan_cain.charac_info c ON c.charac_no=r.cid AND c.m_id=r.uid AND c.delete_flag=0
 		JOIN taiwan_cain_2nd.inventory i ON i.charac_no=r.cid
 		LEFT JOIN taiwan_cain_2nd.skill s ON s.charac_no=r.cid
+		WHERE NOT EXISTS (SELECT 1 FROM taiwan_login.login_account_3 l WHERE l.m_id=r.uid AND l.login_status=1)
 		ORDER BY r.uid`)
 	if err != nil {
 		return nil, err

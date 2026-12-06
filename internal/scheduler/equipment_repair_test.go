@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/binary"
@@ -31,9 +32,9 @@ func (*equipmentRepairTestDatabase) QueryRowContext(context.Context, string, ...
 func (d *equipmentRepairTestDatabase) RobotEquipmentRecords() ([]robotcap.EquipmentRecord, error) {
 	return d.records, nil
 }
-func (d *equipmentRepairTestDatabase) SaveEquipmentSlots(cid int, raw []byte) error {
-	d.saved[cid] = append([]byte(nil), raw...)
-	return nil
+func (d *equipmentRepairTestDatabase) RepairEquipmentSlots(record robotcap.EquipmentRecord, raw []byte) (bool, error) {
+	d.saved[record.Info.CID] = append([]byte(nil), raw...)
+	return true, nil
 }
 
 func TestRepairRobotEquipmentWritesOnlyInvalidRecords(t *testing.T) {
@@ -55,6 +56,9 @@ func TestRepairRobotEquipmentWritesOnlyInvalidRecords(t *testing.T) {
 	}
 	rc := robotconfig.Default()
 	raw := equipcap.BuildEquipmentSlots(items, 50, 1, rc, func(int) int { return 0 }, nil)
+	// Reinforcement, enchant and instance bytes must survive a durability repair.
+	copy(raw[6:10], []byte{9, 8, 7, 6})
+	copy(raw[61+20:61+25], []byte{5, 4, 3, 2, 1})
 	invalid := append([]byte(nil), raw...)
 	binary.LittleEndian.PutUint16(invalid[11:13], 21)
 	db := &equipmentRepairTestDatabase{
@@ -75,6 +79,9 @@ func TestRepairRobotEquipmentWritesOnlyInvalidRecords(t *testing.T) {
 	}
 	if len(db.saved) != 1 || len(db.saved[102]) == 0 {
 		t.Fatalf("saved records=%v, want cid 102 only", db.saved)
+	}
+	if !bytes.Equal(db.saved[102], raw) {
+		t.Fatal("repair rerolled equipment or modified unrelated instance bytes")
 	}
 	if equipcap.EquipmentSlotsNeedRepair(db.saved[102], equipmentCatalogByID(items), 50, 1, rc) {
 		t.Fatal("repaired equipment remains invalid")

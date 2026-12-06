@@ -426,6 +426,34 @@ func BuildEquipmentSlots(items []shared.EquipmentCatalogItem, level int, job int
 }
 
 func EquipmentSlotsNeedRepair(raw []byte, itemsByID map[int]shared.EquipmentCatalogItem, level, job int, rc robotconfig.RuntimeConfig) bool {
+	return len(equipmentSlotsToRepair(raw, itemsByID, level, job, rc)) != 0
+}
+
+// RepairEquipmentSlots preserves every valid record, including normal
+// durability wear, reinforcement, enchants and instance attributes.
+func RepairEquipmentSlots(raw []byte, items []shared.EquipmentCatalogItem, itemsByID map[int]shared.EquipmentCatalogItem, level, job int, rc robotconfig.RuntimeConfig, randIntn func(int) int, withRand func(func(*rand.Rand)) error) []byte {
+	slots := equipmentSlotsToRepair(raw, itemsByID, level, job, rc)
+	if len(slots) == 0 {
+		return raw
+	}
+	rc.EquipSlots = slots
+	replacements := BuildEquipmentSlots(items, level, job, rc, randIntn, withRand)
+	repaired := make([]byte, max(len(raw), 12*61))
+	copy(repaired, raw)
+	for _, slot := range slots {
+		offset := (slot - 1) * 61
+		itemID := int(binary.LittleEndian.Uint32(repaired[offset+2 : offset+6]))
+		if item, ok := itemsByID[itemID]; offset+61 <= len(raw) && ok && equipmentCandidate(item, slot, level, job, rc) {
+			// Only an out-of-range durability word is invalid in this record.
+			binary.LittleEndian.PutUint16(repaired[offset+11:offset+13], uint16(max(0, min(item.Durability, 65535))))
+			continue
+		}
+		copy(repaired[offset:offset+61], replacements[offset:offset+61])
+	}
+	return repaired
+}
+
+func equipmentSlotsToRepair(raw []byte, itemsByID map[int]shared.EquipmentCatalogItem, level, job int, rc robotconfig.RuntimeConfig) []int {
 	slots := rc.EquipSlots
 	if len(slots) == 0 {
 		slots = []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
@@ -436,13 +464,15 @@ func EquipmentSlotsNeedRepair(raw []byte, itemsByID map[int]shared.EquipmentCata
 			required[item.ItemType] = true
 		}
 	}
+	var repair []int
 	for _, slot := range slots {
 		if SlotToItemType(slot) == 0 {
 			continue
 		}
 		offset := (slot - 1) * 61
 		if offset+61 > len(raw) {
-			return true
+			repair = append(repair, slot)
+			continue
 		}
 		slotRaw := raw[offset : offset+61]
 		itemID := int(binary.LittleEndian.Uint32(slotRaw[2:6]))
@@ -451,7 +481,8 @@ func EquipmentSlotsNeedRepair(raw []byte, itemsByID map[int]shared.EquipmentCata
 		}
 		item, ok := itemsByID[itemID]
 		if !ok || !equipmentCandidate(item, slot, level, job, rc) {
-			return true
+			repair = append(repair, slot)
+			continue
 		}
 		durability := int(binary.LittleEndian.Uint16(slotRaw[11:13]))
 		expectedDurability := item.Durability
@@ -461,11 +492,11 @@ func EquipmentSlotsNeedRepair(raw []byte, itemsByID map[int]shared.EquipmentCata
 		if expectedDurability > 65535 {
 			expectedDurability = 65535
 		}
-		if durability != expectedDurability {
-			return true
+		if durability > expectedDurability {
+			repair = append(repair, slot)
 		}
 	}
-	return false
+	return repair
 }
 
 func configuredEquipmentSlot(slots []int, wanted int) bool {

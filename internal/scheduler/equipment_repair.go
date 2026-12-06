@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 
@@ -10,7 +11,7 @@ import (
 
 type robotEquipmentRepairRepository interface {
 	RobotEquipmentRecords() ([]robotcap.EquipmentRecord, error)
-	SaveEquipmentSlots(cid int, raw []byte) error
+	RepairEquipmentSlots(record robotcap.EquipmentRecord, raw []byte) (bool, error)
 }
 
 type EquipmentRepairResult struct {
@@ -38,16 +39,20 @@ func (m *RobotManager) RepairRobotEquipment() (EquipmentRepairResult, error) {
 	for _, record := range records {
 		eligible := equipcap.FilterByLearnedSkills(items, record.SkillSlots)
 		itemsByID := equipmentCatalogByID(eligible)
-		if !equipcap.EquipmentSlotsNeedRepair(record.Raw, itemsByID, record.Info.Level, record.Info.Job, rc) {
+		raw := equipcap.RepairEquipmentSlots(record.Raw, eligible, itemsByID, record.Info.Level, record.Info.Job, rc, m.randIntn, m.withRand)
+		if bytes.Equal(record.Raw, raw) {
 			continue
 		}
-		raw := equipcap.BuildEquipmentSlots(eligible, record.Info.Level, record.Info.Job, rc, m.randIntn, m.withRand)
 		if equipcap.EquipmentSlotsNeedRepair(raw, itemsByID, record.Info.Level, record.Info.Job, rc) {
 			repairErr = errors.Join(repairErr, fmt.Errorf("cannot build valid equipment for uid=%d cid=%d level=%d job=%d", record.Info.UID, record.Info.CID, record.Info.Level, record.Info.Job))
 			continue
 		}
-		if err := repository.SaveEquipmentSlots(record.Info.CID, raw); err != nil {
+		changed, err := repository.RepairEquipmentSlots(record, raw)
+		if err != nil {
 			repairErr = errors.Join(repairErr, fmt.Errorf("repair equipment uid=%d cid=%d: %w", record.Info.UID, record.Info.CID, err))
+			continue
+		}
+		if !changed {
 			continue
 		}
 		result.Repaired++

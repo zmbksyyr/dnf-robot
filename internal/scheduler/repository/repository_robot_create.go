@@ -274,6 +274,22 @@ func (r *SQLRepository) SaveEquipmentSlots(cid int, raw []byte) error {
 	return err
 }
 
+func (r *SQLRepository) RepairEquipmentSlots(record robotcap.EquipmentRecord, raw []byte) (bool, error) {
+	result, err := r.Exec(`UPDATE taiwan_cain_2nd.inventory i
+		JOIN taiwan_cain.charac_info c ON c.charac_no=i.charac_no
+		JOIN d_starsky.robot_registry r ON r.cid=c.charac_no AND r.uid=c.m_id
+		SET i.equipslot=?
+		WHERE c.charac_no=? AND c.m_id=? AND c.delete_flag=0
+		  AND UNCOMPRESS(i.equipslot)=?
+		  AND NOT EXISTS (SELECT 1 FROM taiwan_login.login_account_3 l WHERE l.m_id=c.m_id AND l.login_status=1)`,
+		equipcap.CompressRaw(raw), record.Info.CID, record.Info.UID, record.Raw)
+	if err != nil {
+		return false, err
+	}
+	changed, err := result.RowsAffected()
+	return changed != 0, err
+}
+
 func (r *SQLRepository) ReplaceAvatarItems(cid int, selected map[int]shared.EquipmentCatalogItem) error {
 	tx, err := r.Begin()
 	if err != nil {
