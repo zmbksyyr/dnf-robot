@@ -119,6 +119,7 @@ func (r *RobotVo) markPartyDungeonEnteredUnsafe(now time.Time) {
 
 func (r *RobotVo) clearPartyDungeonRuntimeUnsafe() {
 	r.partyDungeonIdentity = dungeonDefinitionIdentity{}
+	r.partyDungeonIndividual, r.partyDungeonMovePending = false, false
 	if r.partyDungeonEnteredAt.IsZero() && !r.partyDungeonLoading && r.partyDungeonLastAt.IsZero() && r.partySkillNextAt.IsZero() && r.partyBasicAttackNextAt.IsZero() && r.partySkillRecoverAt.IsZero() && len(r.partyDungeonFollow) == 0 {
 		return
 	}

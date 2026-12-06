@@ -45,6 +45,16 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 				}
 				return
 			}
+			if seat, known := roomLoadingMember(body); known && seat != 0xff && r.partyDungeonWorld.roomKnown {
+				r.partyDungeonIndividual = true
+				if !r.partySelfPeer.slotKnown || seat != r.partySelfPeer.slot {
+					if seat == 0 {
+						r.followPartyRoomUnsafe(body)
+					}
+					return
+				}
+			}
+			r.partyDungeonMovePending = false
 			r.partyDungeonRoomAt = time.Now()
 			mapID, _ = roomMapID(body)
 			roomBody = body
@@ -65,6 +75,7 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 			// A new entry replaces the previous definition even when its body
 			// is unavailable or ambiguous. Room-map notices do not replace it.
 			r.partyDungeonIdentity = r.selectDungeonDefinitionIdentityUnsafe(packet)
+			r.partyDungeonIndividual, r.partyDungeonMovePending = false, false
 			r.partyDungeonWorld.visited = nil
 			r.partyDungeonWorld.lastArrival = nil
 		}
@@ -93,7 +104,7 @@ func (r *RobotVo) handlePartyPacketUnsafe(packet robotInboundPacket) {
 		r.sendPartyFinishLoadingUnsafe(packet.typ)
 
 	case 30:
-		if r.State != StateRun || packet.flag != 0 || packet.size < 15 || !r.partyDungeonLoading || r.partyDungeonEnteredAt.IsZero() {
+		if r.State != StateRun || packet.flag != 0 || packet.size < 15 || !r.partyDungeonLoading || r.partyDungeonMovePending || r.partyDungeonEnteredAt.IsZero() {
 			return
 		}
 		if _, _, _, err := parseRecvPacket(r.Cipher, packet.data, packet.isAnti); err != nil {

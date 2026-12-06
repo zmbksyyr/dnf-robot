@@ -34,19 +34,51 @@ type roomMonster struct {
 	champion bool
 }
 
-// A cleared START_MAP omits the new-room table. The observed empty variant
-// has the shared nine-byte room prefix, zero monster/ridable counts and the
-// 0xff enter-each-map sentinel. Ordinary encryption pads those twelve bytes to
-// sixteen with arbitrary bytes; byte 12 is not a monster count in this form.
+// A cleared START_MAP omits the new-room table. Byte 9 identifies that form;
+// the empty variant has a zero ridable count and a seat byte at offsets 10/11.
+// Its cipher padding must not be interpreted as a monster count.
 func validRoomLoadingInfo(body []byte) bool {
 	if hasClearedRoomPrefix(body) {
-		return len(body) == 12 || len(body) == 16
+		_, ok := roomLoadingMember(body)
+		return ok
 	}
 	return validRoomMonsterTable(body)
 }
 
 func hasClearedRoomPrefix(body []byte) bool {
-	return len(body) >= 12 && len(body) <= 16 && body[9] == 0 && body[10] == 0 && body[11] == 0xff
+	return len(body) >= 12 && body[9] == 0
+}
+
+// START_MAP ends with the entering seat, or 0xff for a party-wide load.
+// The prefix differs for cleared rooms. New rooms carry monster and dropped
+// item tables, then a room flag. Both forms carry 16-byte ridable entries.
+// Cipher padding follows the seat and must not be interpreted as room data.
+func roomLoadingMember(body []byte) (byte, bool) {
+	if len(body) < 12 {
+		return 0, false
+	}
+	offset := 10
+	if !hasClearedRoomPrefix(body) {
+		if !validRoomMonsterTable(body) {
+			return 0, false
+		}
+		offset = 13 + int(body[12])*16
+		if offset >= len(body) {
+			return 0, false
+		}
+		offset += 1 + int(body[offset])*16 + 1
+	}
+	if offset >= len(body) {
+		return 0, false
+	}
+	offset += 1 + int(body[offset])*16
+	if offset >= len(body) || body[offset] >= 4 && body[offset] != 0xff {
+		return 0, false
+	}
+	if size := offset + 1; len(body) != size && len(body) != alignTo(size+4, 16) {
+		return 0, false
+	}
+	return body[offset], true
 }
 
 // START_MAP writes a random seed at offset 3. Only a new-room body includes

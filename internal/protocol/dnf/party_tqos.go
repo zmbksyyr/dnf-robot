@@ -512,6 +512,7 @@ func (r *RobotVo) resetPartyTQOSTransportUnsafe() {
 	r.partyDungeonFollow = nil
 	r.partyDungeonEnteredAt = time.Time{}
 	r.partyDungeonIdentity = dungeonDefinitionIdentity{}
+	r.partyDungeonIndividual, r.partyDungeonMovePending = false, false
 	r.partyDungeonLoading = false
 	r.partyDungeonRoomAt = time.Time{}
 	r.partyDungeonLastAt = time.Time{}

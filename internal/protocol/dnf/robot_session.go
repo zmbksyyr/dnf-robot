@@ -240,6 +240,8 @@ type RobotVo struct {
 	partyDungeonInMap           bool
 	partyDungeonReturnPending   bool
 	partyDungeonIdentity        dungeonDefinitionIdentity
+	partyDungeonIndividual      bool
+	partyDungeonMovePending     bool
 	partyDungeonLoading         bool
 	partyDungeonLastAt          time.Time
 	partyDungeonFlags           byte

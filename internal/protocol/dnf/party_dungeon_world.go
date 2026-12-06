@@ -73,7 +73,7 @@ type partyDungeonWorld struct {
 // reliable frame. Ordinary movement may still be arriving from the old room.
 func (r *RobotVo) observePartyRoomArrivalUnsafe(frame []byte, peer partyIPPeer, route byte, now time.Time) {
 	world := &r.partyDungeonWorld
-	if !world.roomKnown || frame[0] != 1 || len(frame) < 24 || binary.LittleEndian.Uint16(frame[9:11]) != 11 || frame[12] != 79 {
+	if r.partyDungeonIndividual || !world.roomKnown || frame[0] != 1 || len(frame) < 24 || binary.LittleEndian.Uint16(frame[9:11]) != 11 || frame[12] != 79 {
 		return
 	}
 	leader := partyDungeonPlayerReference(peer.uniqueID)

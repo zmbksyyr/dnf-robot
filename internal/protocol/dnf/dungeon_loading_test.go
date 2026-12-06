@@ -273,6 +273,7 @@ func TestMalformedRoomDoesNotConfirmLoading(t *testing.T) {
 	vo.State = StateRun
 	vo.PacketID = 7
 	body := make([]byte, 16)
+	body[9] = 1
 	body[12] = 2 // The two declared monster entries are missing.
 	vo.parsePacket(makeEncryptedPartyRecvPacket(t, vo.Cipher, 29, body))
 	if vo.PacketID != 7 || len(conn.written) != 0 || !vo.partyDungeonRoomAt.IsZero() {
@@ -292,6 +293,7 @@ func TestPlainRoomNotificationConfirmsLoading(t *testing.T) {
 		conn := &captureSessionConn{}
 		vo.Conn, vo.State, vo.PacketID = conn, StateRun, 7
 		body := make([]byte, 149)
+		body[9] = 1
 		body[10], body[12] = 202, 8
 		if cleared {
 			body = make([]byte, 12)
