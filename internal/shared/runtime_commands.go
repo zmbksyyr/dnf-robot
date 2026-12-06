@@ -41,6 +41,24 @@ type RuntimeMoveCommand struct {
 	Speed    int
 }
 
+// TownMoveDirection encodes town movement for CMD 37.
+func TownMoveDirection(dx, dy int) int {
+	// Original Linux town directions use the numeric keypad: up=8,
+	// left=4, right=6, down=2 and stop=5, including diagonals.
+	direction := 5
+	if dx < 0 {
+		direction--
+	} else if dx > 0 {
+		direction++
+	}
+	if dy < 0 {
+		direction += 3
+	} else if dy > 0 {
+		direction -= 3
+	}
+	return direction
+}
+
 type RuntimeShoutCommand struct {
 	UID     int
 	Message string

@@ -11,6 +11,7 @@ import (
 
 	foundationlog "robot/internal/foundation/log"
 	"robot/internal/protocol/dnf/crypt"
+	"robot/internal/shared"
 )
 
 func (r *RobotVo) partyPeerForSlotUnsafe(slot byte) partyIPPeer {
@@ -350,24 +351,19 @@ func (r *RobotVo) stepTownFollowUnsafe(position townEntityPosition, now time.Tim
 	distance := math.Hypot(dx, dy)
 	spacing := float64(50 + r.UID%21)
 	if distance <= spacing+2 || !r.townFollowMoving && distance < spacing+24 {
-		wasMoving := r.townFollowMoving
-		r.townFollowMoving = false
-		if wasMoving {
-			return r.setPositionUnsafe(r.CurX, r.CurY, 0, 0)
+		if !r.townFollowMoving || !r.setPositionUnsafe(r.CurX, r.CurY, 5, 0) {
+			return false
 		}
-		return false
+		r.townFollowMoving = false
+		return true
 	}
-	r.townFollowMoving = true
 	// Small steps continue on the supervisor even after the leader stops.
 	// Slow down on approach rather than copying the leader's destination.
 	step := math.Min(24, math.Max(4, (distance-spacing)*0.35))
 	step = math.Min(step, distance-spacing)
 	x := uint16(math.Round(float64(r.CurX) + dx*step/distance))
 	y := uint16(math.Round(float64(r.CurY) + dy*step/distance))
-	moveType := byte(5)
-	if dx < 0 {
-		moveType = 6
-	}
+	moveType := byte(shared.TownMoveDirection(int(x)-int(r.CurX), int(y)-int(r.CurY)))
 	speed := position.speed
 	if speed == 0 {
 		speed = 200
@@ -375,7 +371,11 @@ func (r *RobotVo) stepTownFollowUnsafe(position townEntityPosition, now time.Tim
 	if distance-spacing < 50 {
 		speed = min(speed, 100)
 	}
-	return r.setPositionUnsafe(x, y, moveType, speed)
+	if !r.setPositionUnsafe(x, y, moveType, speed) {
+		return false
+	}
+	r.townFollowMoving = true
+	return true
 }
 
 const (

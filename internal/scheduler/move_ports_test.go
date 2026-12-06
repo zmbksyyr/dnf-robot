@@ -30,7 +30,7 @@ func TestTownMoveDirectionsMatchOriginalLinux(t *testing.T) {
 		{-100, 0, 4}, {0, 0, 5}, {100, 0, 6},
 		{-100, 40, 1}, {0, 40, 2}, {100, 40, 3},
 	} {
-		if got := townMoveDirection(tc.dx, tc.dy); got != tc.direction {
+		if got := shared.TownMoveDirection(tc.dx, tc.dy); got != tc.direction {
 			t.Errorf("direction(%d,%d)=%d, want %d", tc.dx, tc.dy, got, tc.direction)
 		}
 	}

@@ -29,7 +29,7 @@ func (e moveActionEnv) DispatchMoveStep(info robotcap.Info, targetVillage, targe
 		Area:     targetArea,
 		X:        x,
 		Y:        y,
-		MoveType: townMoveDirection(x-previousX, y-previousY),
+		MoveType: shared.TownMoveDirection(x-previousX, y-previousY),
 		Speed:    speed,
 	}
 	if command.MoveType != 5 && speed > 0 {
@@ -57,23 +57,6 @@ func (e moveActionEnv) DispatchMoveStep(info robotcap.Info, targetVillage, targe
 		_ = e.manager.positionWrites.Queue(info, targetVillage, targetArea, targetX, targetY)
 	}
 	return nil
-}
-
-func townMoveDirection(dx, dy int) int {
-	// Original Linux town directions use the numeric keypad: up=8,
-	// left=4, right=6, down=2 and stop=5, including diagonals.
-	direction := 5
-	if dx < 0 {
-		direction--
-	} else if dx > 0 {
-		direction++
-	}
-	if dy < 0 {
-		direction += 3
-	} else if dy > 0 {
-		direction -= 3
-	}
-	return direction
 }
 
 func (e moveActionEnv) LoadMapCatalog() []shared.MapCatalogItem {

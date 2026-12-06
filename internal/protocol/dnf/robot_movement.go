@@ -70,11 +70,6 @@ func (r *RobotVo) SetPosition(x, y uint16, typ uint8, speed uint16) {
 
 func (r *RobotVo) setPositionUnsafe(x, y uint16, typ uint8, speed uint16) bool {
 	var setPos [8]byte
-	setPos[0] = 0xDA
-	setPos[1] = 0x01
-	setPos[2] = 0xEA
-	setPos[4] = 0x05
-	setPos[5] = 0x64
 
 	binary.LittleEndian.PutUint16(setPos[0:2], x)
 	binary.LittleEndian.PutUint16(setPos[2:4], y)
