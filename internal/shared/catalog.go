@@ -39,6 +39,7 @@ type EquipmentCatalogItem struct {
 
 	// Clear avatars have no appearance until the player binds a look.
 	ClearAvatar bool `json:"clear_avatar,omitempty"`
+	FullAvatar  bool `json:"full_avatar,omitempty"`
 
 	// Native eligibility also requires a resolved character-item replacement.
 	// The script declaration alone does not supply the active replacement list.

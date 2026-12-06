@@ -182,6 +182,21 @@ func TestDungeonEntrancesAreNotOrdinarySpawnOrStoreAreas(t *testing.T) {
 	}
 }
 
+func TestDungeonGateStreetWithTownConnections(t *testing.T) {
+	a := &pvfArchive{files: map[string]*pvfFile{
+		"town/town.lst":   {Data: []byte("2 `Hendon.twn`")},
+		"town/hendon.twn": {Data: []byte("[area]\n0 `Hendon.map` `[dungeon gate]` 99\n[/area]")},
+		"map/hendon.map":  {Data: []byte("[virtual movable area]\n9 167 3500 250\n[/virtual movable area]\n[town movable area]\n1 230 19 195 2 6 1172 157 20 60 2 1\n[/town movable area]")},
+	}}
+	maps := extractMapList(a, "town/town.lst", "town/")
+	if len(maps) != 1 || !*maps[0].NormalEligible || *maps[0].StoreEligible || *maps[0].StoreProbe {
+		t.Fatalf("street eligibility: %+v", maps)
+	}
+	if connectsTownAreas("[town movable area]\n1 1 10 10 3 0 22 1 10 10 3 0 11 2 10 10 -1 -1\n[/town movable area]") {
+		t.Fatal("duplicate exits or dungeon selector counted as distinct town destinations")
+	}
+}
+
 func TestExtractMapListHonorsPrivateStoreFlag(t *testing.T) {
 	for _, tc := range []struct {
 		name, flag, kind string

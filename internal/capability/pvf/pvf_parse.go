@@ -449,6 +449,10 @@ func shortHash(value string) string {
 func jobFromEquipmentPath(path string) int {
 	p := "/" + strings.ToLower(normalizePVFPath(path)) + "/"
 	switch {
+	case strings.Contains(p, "/character/swordman/at_avatar/"):
+		// Imported alternate Slayer sprites can declare a different playable job.
+		// Preserve that declaration instead of assigning every item to male Slayer.
+		return -1
 	case strings.Contains(p, "/character/swordman/"):
 		return 0
 	case strings.Contains(p, "/character/fighter/at_avatar/"):
@@ -621,6 +625,26 @@ func townMapArchivePath(path string) string {
 		return path
 	}
 	return "map/" + path
+}
+
+// Town exits contain x, y, width, height, destination village and area.
+// A street may also open the dungeon selector. Distinct town destinations
+// distinguish a through street from the dead end in front of a dungeon.
+func connectsTownAreas(body string) bool {
+	exits := pvfDirectTagInts(body, "town movable area")
+	var first [2]int
+	found := false
+	for i := 0; i+5 < len(exits); i += 6 {
+		destination := [2]int{exits[i+4], exits[i+5]}
+		if exits[i+2] <= 0 || exits[i+3] <= 0 || destination[0] <= 0 || destination[1] < 0 {
+			continue
+		}
+		if found && destination != first {
+			return true
+		}
+		first, found = destination, true
+	}
+	return false
 }
 
 func townMapMovableBounds(body string) (xMin, xMax, yMin, yMax int, ok bool) {

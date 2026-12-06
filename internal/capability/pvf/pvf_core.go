@@ -30,7 +30,7 @@ type pvfManifest struct {
 }
 
 // Version 48 exports clear avatars and shared avatar job eligibility.
-const pvfExportVersion = 48
+const pvfExportVersion = 49
 
 // Version 13 preserves known empty initial vectors separately from unknown ones.
 const pvfSkillStateExportVersion = 16

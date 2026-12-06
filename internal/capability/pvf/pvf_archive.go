@@ -367,6 +367,8 @@ func extractItemList(a *pvfArchive, listPath, prefix string, stackable bool) []s
 				item.Grade = atoi(nextLine(lines, i))
 			case "[required skill]":
 				item.RequiredSkill = atoi(nextLine(lines, i))
+			case "[full avatar]":
+				item.FullAvatar = true
 			case "[clear avatar]":
 				item.ClearAvatar = atoi(nextLine(lines, i)) != 0
 			case "[character item check]":
@@ -467,7 +469,7 @@ func extractMapList(a *pvfArchive, listPath, prefix string) []shared.MapCatalogI
 			mapBody := a.townMapText(townMapArchivePath(area.MapPath))
 			rectangles := townMapMovableRectangles(mapBody)
 			xMin, xMax, yMin, yMax, coordinateReady := townMapMovableBounds(mapBody)
-			normalEligible := coordinateReady && area.Kind != "pvp" && area.Kind != "gate" && area.Kind != "dungeon_gate"
+			normalEligible := coordinateReady && area.Kind != "pvp" && area.Kind != "gate" && (area.Kind != "dungeon_gate" || connectsTownAreas(mapBody))
 			storeEligible := coordinateReady && area.UsePrivateStore && area.Kind == "normal"
 			storeProbe := coordinateReady && area.UsePrivateStore && area.Kind == "other"
 			out = append(out, shared.MapCatalogItem{

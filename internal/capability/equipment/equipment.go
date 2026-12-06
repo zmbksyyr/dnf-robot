@@ -125,7 +125,7 @@ func AvatarUsableByJob(item shared.EquipmentCatalogItem, job int) bool {
 // infer validity from outfit style: tattoos, swimwear and beach pieces are
 // legitimate avatars.
 func AvatarRenderable(item shared.EquipmentCatalogItem) bool {
-	if item.ID == 0 || item.ClearAvatar {
+	if item.ID == 0 || item.ClearAvatar || item.FullAvatar {
 		return false
 	}
 	meta := strings.ToLower(strings.TrimSpace(item.Name + " " + item.Path + " " + item.Icon))

@@ -276,12 +276,13 @@ func TestSelectAvatarRequiresStandaloneAppearance(t *testing.T) {
 	items := []shared.EquipmentCatalogItem{
 		{ID: 100, ItemType: 20, Name: "ErrorString", Path: "avatar/cap/broken.equ", UseJob: []int{7}},
 		{ID: 101, ItemType: 20, Name: "safe hat", Path: "avatar/cap/safe.equ", UseJob: []int{7}},
+		{ID: 2016050, ItemType: 28, Name: "Full avatar", FullAvatar: true, UseJob: []int{7}},
 		{ID: 92610263, ItemType: 23, Name: "Air Coat Clone Avatar", ClearAvatar: true, UseJob: []int{7}},
 		{ID: 200, ItemType: 23, Name: "party tank top", Path: "avatar/coat/tank.equ", UseJob: []int{7}},
 		{ID: 300, ItemType: 24, Name: "beach pants", Path: "avatar/pants/beach.equ", UseJob: []int{7}},
 	}
 
-	selected := SelectAvatar(items, 7, robotconfig.RuntimeConfig{AvatarSlots: []int{0, 3, 4}}, func(int) int { return 0 })
+	selected := SelectAvatar(items, 7, robotconfig.RuntimeConfig{AvatarSlots: []int{0, 3, 4, 8}}, func(int) int { return 0 })
 
 	if len(selected) != 3 || selected[0].ID != 101 || selected[3].ID != 200 || selected[4].ID != 300 {
 		t.Fatalf("selected safe avatar = %+v", selected)
