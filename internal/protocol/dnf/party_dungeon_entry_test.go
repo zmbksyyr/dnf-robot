@@ -196,3 +196,30 @@ func TestRoomMotionDoesNotRetainCoordinatesAcrossRoomBoundary(t *testing.T) {
 		t.Fatalf("old-room retain inherited the new room's x: %+v", position)
 	}
 }
+
+func TestLeaderCanImmediatelyReenterClearedGate(t *testing.T) {
+	now := time.Unix(100, 0)
+	world, self, leader, enemy := navigationTestWorld(now)
+	delete(world.actors, enemy)
+	world.entryFrom, world.entryFromKnown = [2]byte{1, 0}, true
+	world.room, world.roomKnown = [2]byte{0, 0}, true
+	// Lorien: the gate is only 34 pixels beyond the human's spawn.
+	world.actors[leader] = partyDungeonActor{room: world.room, position: partyDungeonPosition{x: 969, y: 188, known: 7}}
+	world.actors[self] = partyDungeonActor{room: world.room, position: partyDungeonPosition{x: 889, y: 188, known: 7}}
+	if _, move, _ := world.planNavigation(self, leader, now, 70); move {
+		t.Fatal("stationary leader pulled the party back into the entrance")
+	}
+	actor := world.actors[leader]
+	actor.position.x, actor.position.y = 1003, 209
+	world.actors[leader] = actor
+	for i := 1; i <= 20; i++ {
+		pos, _, _ := world.planNavigation(self, leader, now.Add(time.Duration(i)*partyDungeonNavigationInterval), 70)
+		member := world.actors[self]
+		member.position = pos
+		world.actors[self] = member
+	}
+	pos := world.actors[self].position
+	if math.Abs(float64(pos.x-1003)) > 8 || math.Abs(float64(pos.y-209)) > 6 {
+		t.Fatalf("member still outside the gate: %+v", pos)
+	}
+}

@@ -63,8 +63,11 @@ func (world *partyDungeonWorld) planNavigation(self, leader [4]byte, now time.Ti
 		navigation := &world.navigation
 		if navigation.leaderEntry.known&3 != 3 {
 			navigation.leaderEntry = leaderActor.position
-		} else if math.Hypot(float64(leaderActor.position.x-navigation.leaderEntry.x), float64(leaderActor.position.y-navigation.leaderEntry.y)) > partyDungeonFollowDistance {
-			navigation.leaderLeftEntry = true
+		} else if !navigation.leaderLeftEntry {
+			// Use the same arrival tolerance as navigation. A deliberate step
+			// back toward the gate can be shorter than our spawn spacing.
+			navigation.leaderLeftEntry = math.Abs(float64(leaderActor.position.x-navigation.leaderEntry.x)) > 8 ||
+				math.Abs(float64(leaderActor.position.y-navigation.leaderEntry.y)) > 6
 		}
 	}
 	if position.known&3 != 3 {
