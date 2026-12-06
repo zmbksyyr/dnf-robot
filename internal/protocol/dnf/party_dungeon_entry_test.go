@@ -8,6 +8,45 @@ import (
 	"time"
 )
 
+func TestPlacementAfterLeaderReturnsThroughClearedRoom(t *testing.T) {
+	// The last START_MAP was (0,1). The leader returned through (0,0) and
+	// entered (1,0) before the next observed START_MAP.
+	r := NewRobotVo(nil)
+	r.State, r.Cipher, r.Conn = StateRun, newPartyTestCipher(t), &captureSessionConn{}
+	r.partySelfPeer = partyIPPeer{uniqueID: 2534, slot: 1, slotKnown: true}
+	peer := partyIPPeer{uniqueID: 976, slot: 0, slotKnown: true}
+	r.partyPeers[0] = peer
+	sender, receiver := comboTestTransport(t, r)
+	r.markPartyDungeonEnteredUnsafe(time.Now())
+	r.partyDungeonWorld.room, r.partyDungeonWorld.roomKnown = [2]byte{0, 1}, true
+	transition := mustPartyHex(t, "0105290000500000000b00014f00fe5dae946f7fae7d1e0001040059eb11ab7f6f7fae7d6f7fae7d7f7e4e2b2b3f7e7ed23c7e7e403d2100022200c7d5672c6f7cea0d7c7c6f7ceb0d7c7c6f7ce80d7c7c6f7ce90d7c7c8181")
+	r.buildPartyTQOSRepliesUnsafe(transition, 1, peer)
+	room := mustPartyHex(t, capturedRoomBody)
+	room[0], room[1] = 1, 0
+	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 29, room))
+	r.parsePacket(makeEncryptedPartyRecvPacket(t, r.Cipher, 30, make([]byte, 8)))
+	r.flushPartyDungeonFollowUnsafe(sender, time.Now())
+	buf := make([]byte, 1024)
+	receiver.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	n, _, err := receiver.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("no placement after START_MAP: %v (%s)", err, r.partyDungeonWorld.navigation.reason)
+	}
+	bodies, ok := partyDungeonFrameBodies(buf[:n])
+	if !ok || buf[0] != 1 || len(bodies) == 0 {
+		t.Fatalf("missing reliable placement: %x", buf[:n])
+	}
+	motion, ok := decodePartyDungeonMotion(bodies[len(bodies)-1])
+	if !ok || len(motion) != 1 || motion[0].entity != partyDungeonPlayerReference(2534) ||
+		motion[0].flags[0] != 1 || motion[0].flags[1] != 0 {
+		t.Fatalf("unexpected placement: %+v", motion)
+	}
+	pos := (partyDungeonPosition{}).apply(motion[0])
+	if pos.x != 86 || pos.y != 190 {
+		t.Fatalf("invented an entrance direction across nonadjacent rooms: %+v", pos)
+	}
+}
+
 func TestStartMapPreservesEarlyLeaderPositionAndDiscardsOldRoomMotion(t *testing.T) {
 	r := NewRobotVo(nil)
 	r.State, r.Cipher, r.Conn = StateRun, newPartyTestCipher(t), &captureSessionConn{}

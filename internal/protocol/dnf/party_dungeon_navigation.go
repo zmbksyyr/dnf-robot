@@ -83,20 +83,21 @@ func (world *partyDungeonWorld) planNavigation(self, leader [4]byte, now time.Ti
 			world.navigation.reason = "enter-first-room"
 			return position, true, true
 		}
-		// The server resets our room position before the new leader motion
-		// arrives. Suppress delayed old-room replay while awaiting a complete
-		// position in the adjacent room, then stage inside its entrance. Exact
-		// replay would put us in the gate occupied by the stationary leader.
-		actor := world.actors[leader]
-		dx := int(actor.room[0]) - int(world.entryFrom[0])
-		dy := int(actor.room[1]) - int(world.entryFrom[1])
-		if actor.position.known&3 != 3 || dx*dx+dy*dy != 1 {
+		// A leader returning through a cleared room may be more than one
+		// grid step from our last START_MAP. Only infer the entrance offset
+		// for adjacent rooms; otherwise use the confirmed leader position.
+		dx := int(leaderActor.room[0]) - int(world.entryFrom[0])
+		dy := int(leaderActor.room[1]) - int(world.entryFrom[1])
+		adjacent := dx*dx+dy*dy == 1
+		if leaderActor.position.known&3 != 3 || !world.roomKnown && !adjacent {
 			world.navigation.reason = "await-room-position"
 			return position, false, true
 		}
-		position = actor.position
-		position.x += float32(dx * partyDungeonFollowDistance)
-		position.y += float32(dy * partyDungeonFollowDistance)
+		position = leaderActor.position
+		if adjacent {
+			position.x += float32(dx * partyDungeonFollowDistance)
+			position.y += float32(dy * partyDungeonFollowDistance)
+		}
 		position.z, position.known = 0, 7
 		world.navigation.reason = "enter-room"
 		return position, true, true
