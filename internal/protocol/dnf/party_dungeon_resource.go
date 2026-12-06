@@ -112,18 +112,13 @@ func (r *RobotVo) recoverPartyResourcesUnsafe(now time.Time) {
 }
 
 func (r *RobotVo) flushPartyResourcesUnsafe(conn *net.UDPConn, now time.Time) {
-	r.initializeCharacterResourcesUnsafe()
 	pool := &r.characterResources
 	if r.partyDungeonEnteredAt.IsZero() || r.partyDungeonLoading {
 		pool.nextRecoveryAt = time.Time{}
 		return
 	}
 	r.seedPartyResourcesUnsafe()
-	if !r.partyDungeonLastAt.IsZero() && now.Sub(r.partyDungeonLastAt) <= partyDungeonActivityTimeout {
-		r.recoverPartyResourcesUnsafe(now)
-	} else {
-		pool.nextRecoveryAt = time.Time{}
-	}
+	r.recoverPartyResourcesUnsafe(now)
 	// Current values include local simulation, peer updates and committed costs.
 	if !pool.syncPending || (!pool.hpObserved && !pool.mpObserved && !pool.loginInitialized && !pool.simulationInitialized) {
 		return

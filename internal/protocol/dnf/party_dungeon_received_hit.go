@@ -33,13 +33,12 @@ func (r *RobotVo) initializeSimulatedResourcesUnsafe() {
 	if !p.mpObserved {
 		p.mp = mp
 	}
-	p.maxHP, p.maxMP = hp, mp
+	p.maxHP, p.maxMP = max(hp, p.hp), max(mp, p.mp)
 	p.simulationInitialized, p.syncPending = true, true
-	foundationlog.Robotf("[PARTY_RESOURCE_SIMULATION] uid=%d hp=%d mp=%d max_hp=%d max_mp=%d\n", r.UID, p.hp, p.mp, hp, mp)
+	foundationlog.Robotf("[PARTY_RESOURCE_SIMULATION] uid=%d hp=%d mp=%d max_hp=%d max_mp=%d\n", r.UID, p.hp, p.mp, p.maxHP, p.maxMP)
 }
 
-// Robot owns a simple payment rule: the authored base cost, or 2% maximum MP.
-// Equipment/passive emulation is not a prerequisite for ordinary visual combat.
+// Keep Robot skill payments affordable when the estimated MP pool is small.
 func (r *RobotVo) partySkillPaymentCostUnsafe(candidate partySkillCandidate) (int32, bool) {
 	p := &r.characterResources
 	actor := r.partyDungeonWorld.actors[partyDungeonPlayerReference(r.partySelfPeer.uniqueID)]
@@ -47,11 +46,15 @@ func (r *RobotVo) partySkillPaymentCostUnsafe(candidate partySkillCandidate) (in
 		// Before USERINFO, keep action-only protocol traffic without inventing MP.
 		return 0, !r.characterBaseInfo.known
 	}
+	cost := max(1, p.maxMP/100)
 	if len(candidate.baseMPByLevel) > 0 {
 		level := min(max(candidate.level, 1), len(candidate.baseMPByLevel))
-		return int32(min(max(0, candidate.baseMPByLevel[level-1]), math.MaxInt32)), true
+		cost = int32(min(max(0, candidate.baseMPByLevel[level-1]), math.MaxInt32))
+		if p.maxMP > 0 {
+			cost = min(cost, max(1, p.maxMP/50))
+		}
 	}
-	return max(1, p.maxMP/50), true
+	return cost, true
 }
 
 // Ordinary melee attacks use one shared range, wind-up and recovery model.
@@ -97,7 +100,7 @@ func (r *RobotVo) flushPartyReceivedHitUnsafe(conn *net.UDPConn, now time.Time) 
 			continue
 		}
 		maximum := max(r.characterResources.maxHP, victim.hp)
-		damage := max(1, maximum*int32(2+partySkillChoice(r.UID, monster.simulatedAttackAt, 3))/100)
+		damage := max(1, maximum/100)
 		hp := max(0, victim.hp-damage)
 		records := buildPartySimulatedHit(ref, self, victim.position, damage, hp, partySkillToken(r.UID, now))
 		if _, err := r.sendPartyReliableUnsafe(conn, peer, r.partyDungeonFlags, records, "received-hit", now); err != nil {

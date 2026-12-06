@@ -6,7 +6,6 @@ import (
 
 	robotcap "robot/internal/capability/robot"
 	robotaction "robot/internal/capability/robotaction"
-	robotconfig "robot/internal/capability/robotconfig"
 	"robot/internal/shared"
 )
 
@@ -18,7 +17,7 @@ type moveActionEnv struct {
 	manager *RobotManager
 }
 
-func (e moveActionEnv) DispatchMoveStep(info robotcap.Info, targetVillage, targetArea, targetX, targetY, step, steps, speed int, rc robotconfig.RuntimeConfig) error {
+func (e moveActionEnv) DispatchMoveStep(info robotcap.Info, targetVillage, targetArea, targetX, targetY, step, steps, speed int, stop bool) error {
 	x := info.X + (targetX-info.X)*step/steps
 	y := info.Y + (targetY-info.Y)*step/steps
 	previousX := info.X + (targetX-info.X)*(step-1)/steps
@@ -35,8 +34,7 @@ func (e moveActionEnv) DispatchMoveStep(info robotcap.Info, targetVillage, targe
 	if command.MoveType != 5 && speed > 0 {
 		// Town notifications describe the current position and ongoing motion.
 		// Reporting a distant endpoint and then idling makes clients extrapolate
-		// past it and snap back. Advance in small timed reports, then stop before
-		// the configured pause between segments.
+		// past it and snap back. Advance in small timed reports.
 		distance := math.Hypot(float64(x-previousX), float64(y-previousY))
 		ticks := int(math.Ceil(distance / 12))
 		delay := time.Duration(distance / float64(speed) / float64(ticks) * float64(time.Second))
@@ -48,6 +46,9 @@ func (e moveActionEnv) DispatchMoveStep(info robotcap.Info, targetVillage, targe
 			}
 			time.Sleep(delay)
 		}
+	}
+	if !stop {
+		return nil
 	}
 	command.X, command.Y, command.MoveType = x, y, 5
 	if err := e.manager.doll.Move(command); err != nil {

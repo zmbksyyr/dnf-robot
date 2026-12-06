@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	robotcap "robot/internal/capability/robot"
-	robotconfig "robot/internal/capability/robotconfig"
 	"robot/internal/shared"
 )
 
@@ -40,10 +39,8 @@ func TestTownMoveReportsCurrentPositionAndStopsBeforeSegmentPause(t *testing.T) 
 	runtime := &townMoveRuntime{}
 	env := moveActionEnv{manager: &RobotManager{doll: runtime}}
 	info := robotcap.Info{UID: 101, Village: 1, Area: 0, X: 100, Y: 100}
-	// A configured fixed stop must not turn actual movement into a slide.
-	rc := robotconfig.RuntimeConfig{MoveType: 5}
 	for step := 1; step <= 3; step++ {
-		if err := env.DispatchMoveStep(info, 1, 0, 105, 97, step, 3, 65535, rc); err != nil {
+		if err := env.DispatchMoveStep(info, 1, 0, 105, 97, step, 3, 65535, true); err != nil {
 			t.Fatal(err)
 		}
 		want := 2 * step
@@ -72,7 +69,7 @@ func TestTownMoveReportsCurrentPositionAndStopsBeforeSegmentPause(t *testing.T) 
 func TestTownMoveBoundsPositionCorrectionsDuringLongSegment(t *testing.T) {
 	runtime := &townMoveRuntime{}
 	env := moveActionEnv{manager: &RobotManager{doll: runtime}}
-	if err := env.DispatchMoveStep(robotcap.Info{UID: 101, X: 100, Y: 100}, 1, 0, 220, 140, 1, 1, 65535, robotconfig.RuntimeConfig{}); err != nil {
+	if err := env.DispatchMoveStep(robotcap.Info{UID: 101, X: 100, Y: 100}, 1, 0, 220, 140, 1, 1, 65535, true); err != nil {
 		t.Fatal(err)
 	}
 	previous := runtime.commands[0]
@@ -94,7 +91,7 @@ func TestTownMoveBoundsPositionCorrectionsDuringLongSegment(t *testing.T) {
 func TestTownMoveDoesNotInventMotionForRoundedZeroSegment(t *testing.T) {
 	runtime := &townMoveRuntime{}
 	env := moveActionEnv{manager: &RobotManager{doll: runtime}}
-	if err := env.DispatchMoveStep(robotcap.Info{UID: 101, X: 100, Y: 100}, 1, 0, 101, 100, 1, 8, 200, robotconfig.RuntimeConfig{MoveType: 6}); err != nil {
+	if err := env.DispatchMoveStep(robotcap.Info{UID: 101, X: 100, Y: 100}, 1, 0, 101, 100, 1, 8, 200, true); err != nil {
 		t.Fatal(err)
 	}
 	if len(runtime.commands) != 1 || runtime.commands[0].MoveType != 5 {
@@ -106,7 +103,7 @@ func TestTownMovePropagatesMoveAndStopFailures(t *testing.T) {
 	for _, failAt := range []int{1, 2} {
 		runtime := &townMoveRuntime{failAt: failAt, err: errors.New("move transport unavailable")}
 		env := moveActionEnv{manager: &RobotManager{doll: runtime}}
-		err := env.DispatchMoveStep(robotcap.Info{UID: 101, X: 100, Y: 100}, 1, 0, 102, 100, 2, 2, 65535, robotconfig.RuntimeConfig{})
+		err := env.DispatchMoveStep(robotcap.Info{UID: 101, X: 100, Y: 100}, 1, 0, 102, 100, 2, 2, 65535, true)
 		if !errors.Is(err, runtime.err) || len(runtime.commands) != failAt {
 			t.Fatalf("failure at %d: commands=%+v error=%v", failAt, runtime.commands, err)
 		}

@@ -121,11 +121,11 @@ func TestSimulatedResourcesSupportEveryJobAndPreserveConsumption(t *testing.T) {
 			t.Fatalf("job %d has no usable simulation baseline: %+v", job, actor)
 		}
 		cost, known := r.partySkillPaymentCostUnsafe(partySkillCandidate{level: 1, baseMPByLevel: []int{6}})
-		if !known || cost != 6 {
-			t.Fatalf("job %d missing modifiers blocked authored cost: %d/%t", job, cost, known)
+		if !known || cost != 2 {
+			t.Fatalf("job %d skill payment exceeded the two-percent cap: %d/%t", job, cost, known)
 		}
 		cost, known = r.partySkillPaymentCostUnsafe(partySkillCandidate{level: 1})
-		if !known || cost != 2 {
+		if !known || cost != 1 {
 			t.Fatalf("job %d missing table blocked simulated cost: %d/%t", job, cost, known)
 		}
 		actor := r.partyDungeonWorld.actors[self]

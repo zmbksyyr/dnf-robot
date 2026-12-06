@@ -40,6 +40,22 @@ func TestObservedResourcesAreRetainedWithoutInventingUnknownMaxima(t *testing.T)
 	}
 }
 
+func TestObservedResourcesRaiseEstimatedMaximaBeforeAndAfterInitialization(t *testing.T) {
+	now := time.Now()
+	r, _, _ := basicAttackTestRobot(t, now)
+	r.partyDungeonWorld.observe(buildPartyResourceBody(12, r.partySelfPeer.uniqueID, 220), now)
+	r.rememberPartyResourcesUnsafe()
+	r.characterBaseInfo.known = true
+	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[:4], 2000)
+	binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[4:8], 1000)
+	r.seedPartyResourcesUnsafe()
+	r.partyDungeonWorld.observe(buildPartyResourceBody(13, r.partySelfPeer.uniqueID, 120), now)
+	r.rememberPartyResourcesUnsafe()
+	if p := r.characterResources; p.maxHP != 220 || p.maxMP != 120 {
+		t.Fatalf("observed values exceed simulated maxima: %+v", p)
+	}
+}
+
 func TestSimpleRecoveryUsesElapsedTicksCapsAndKeepsPendingSync(t *testing.T) {
 	now := time.Now()
 	r, self, _ := basicAttackTestRobot(t, now)
@@ -94,11 +110,11 @@ func TestSimpleRecoveryUsesElapsedTicksCapsAndKeepsPendingSync(t *testing.T) {
 	}
 }
 
-func TestSimpleRecoveryPausesForLoadingInactivityAndDeath(t *testing.T) {
-	for _, condition := range []string{"loading", "inactive", "dead"} {
+func TestSimpleRecoveryContinuesInAQuietRoomAndPausesOutsideIt(t *testing.T) {
+	for _, condition := range []string{"loading", "inactive", "left", "dead"} {
 		t.Run(condition, func(t *testing.T) {
 			now := time.Now()
-			r, self, _ := basicAttackTestRobot(t, now)
+			r, _, _ := basicAttackTestRobot(t, now)
 			r.characterBaseInfo.known = true
 			binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[:4], 2000)
 			binary.LittleEndian.PutUint32(r.characterBaseInfo.stats[4:8], 1000)
@@ -112,13 +128,19 @@ func TestSimpleRecoveryPausesForLoadingInactivityAndDeath(t *testing.T) {
 				r.partyDungeonLoading = true
 			case "inactive":
 				r.partyDungeonLastAt = now.Add(-partyDungeonActivityTimeout - time.Second)
+			case "left":
+				r.clearPartyDungeonRuntimeUnsafe()
 			case "dead":
 				r.partyDungeonWorld.observe(buildPartyResourceBody(12, r.partySelfPeer.uniqueID, 0), now)
 				r.rememberPartyResourcesUnsafe()
 			}
 			previousHP := r.characterResources.hp
 			r.flushPartyResourcesUnsafe(nil, now.Add(time.Second))
-			if p := r.characterResources; p.hp != previousHP || p.mp != 70 || r.partyDungeonWorld.actors[self].hp != previousHP {
+			if condition == "inactive" {
+				if p := r.characterResources; p.hp != 182 || p.mp != 72 {
+					t.Fatalf("quiet room did not recover: %+v", p)
+				}
+			} else if p := r.characterResources; p.hp != previousHP || p.mp != 70 {
 				t.Fatalf("%s recovered resources: %+v", condition, p)
 			}
 		})

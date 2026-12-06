@@ -2,12 +2,13 @@ package robotaction
 
 import (
 	"fmt"
+	"time"
+
 	robotcap "robot/internal/capability/robot"
 	robotconfig "robot/internal/capability/robotconfig"
 	robotspawn "robot/internal/capability/robotspawn"
 	"robot/internal/foundation/mathx"
 	"robot/internal/shared"
-	"time"
 )
 
 type MoveService struct {
@@ -15,7 +16,7 @@ type MoveService struct {
 }
 
 type MoveEnv interface {
-	DispatchMoveStep(info robotcap.Info, targetVillage, targetArea, targetX, targetY, step, steps, speed int, rc robotconfig.RuntimeConfig) error
+	DispatchMoveStep(info robotcap.Info, targetVillage, targetArea, targetX, targetY, step, steps, speed int, stop bool) error
 	LoadMapCatalog() []shared.MapCatalogItem
 	RandBetween(min, max int) int
 	RuntimeStatus(uid int) (robotcap.RuntimeStatus, bool)
@@ -76,7 +77,7 @@ func (s MoveService) Move(req robotcap.CommandRequest, rc robotconfig.RuntimeCon
 			if plan.failed || step > plan.steps {
 				continue
 			}
-			if err := env.DispatchMoveStep(plan.robot, plan.robot.Village, plan.robot.Area, plan.target[0], plan.target[1], step, plan.steps, plan.speeds[step-1], rc); err != nil {
+			if err := env.DispatchMoveStep(plan.robot, plan.robot.Village, plan.robot.Area, plan.target[0], plan.target[1], step, plan.steps, plan.speeds[step-1], true); err != nil {
 				plan.failed = true
 				result.Failed++
 				item := &result.Robots[plan.resultIndex]
@@ -131,15 +132,16 @@ func (s MoveService) AutoMove(info robotcap.Info, rc robotconfig.RuntimeConfig, 
 		return fmt.Errorf("generic area transport is unavailable for guild member destination %d/%d", targetVillage, targetArea)
 	}
 	steps := s.Env.RandBetween(mathx.MaxInt(2, rc.MoveSteps-1), mathx.MinInt(8, rc.MoveSteps+2))
+	speed := s.Env.RandBetween(rc.MoveSpeedMin, rc.MoveSpeedMax)
 	for step := 1; step <= steps; step++ {
-		if st, ok := s.Env.RuntimeStatus(info.UID); ok && (st.RobotType == 2 || st.RobotType == 3 || st.StateName != robotcap.RuntimeStateRunning) {
+		if st, ok := s.Env.RuntimeStatus(info.UID); ok && (st.PartyActive || st.RobotType == 2 || st.RobotType == 3 || st.StateName != robotcap.RuntimeStateRunning) {
 			return nil
 		}
-		speed := s.Env.RandBetween(rc.MoveSpeedMin, rc.MoveSpeedMax)
-		if err := s.Env.DispatchMoveStep(info, targetVillage, targetArea, targetX, targetY, step, steps, speed, rc); err != nil {
+		pause := follow != nil && rc.MoveStepDelayMS > 0 && step < steps
+		if err := s.Env.DispatchMoveStep(info, targetVillage, targetArea, targetX, targetY, step, steps, speed, pause || step == steps); err != nil {
 			return err
 		}
-		if step < steps && rc.MoveStepDelayMS > 0 {
+		if pause {
 			delay := s.Env.RandBetween(mathx.MaxInt(300, rc.MoveStepDelayMS/2), mathx.MaxInt(300, rc.MoveStepDelayMS*3/2))
 			time.Sleep(time.Duration(delay) * time.Millisecond)
 		}

@@ -15,6 +15,8 @@ type capturedMoveStep struct {
 	targetArea    int
 	targetX       int
 	targetY       int
+	stop          bool
+	speed         int
 }
 
 type captureMoveEnv struct {
@@ -22,18 +24,37 @@ type captureMoveEnv struct {
 	failAt int
 }
 
-func (e *captureMoveEnv) DispatchMoveStep(info robotcap.Info, targetVillage, targetArea, targetX, targetY, _, _, _ int, _ robotconfig.RuntimeConfig) error {
+func (e *captureMoveEnv) DispatchMoveStep(info robotcap.Info, targetVillage, targetArea, targetX, targetY, _, _, speed int, stop bool) error {
 	e.steps = append(e.steps, capturedMoveStep{
 		info:          info,
 		targetVillage: targetVillage,
 		targetArea:    targetArea,
 		targetX:       targetX,
 		targetY:       targetY,
+		stop:          stop,
+		speed:         speed,
 	})
 	if e.failAt > 0 && len(e.steps) == e.failAt {
 		return errors.New("move send failed")
 	}
 	return nil
+}
+
+func TestAutonomousTownWalkOnlyStopsAtItsDestination(t *testing.T) {
+	env := &captureMoveEnv{}
+	service := MoveService{Env: env}
+	rc := robotconfig.RuntimeConfig{MoveSteps: 4, MoveStepDelayMS: 1200, MoveSpeedMin: 180, MoveSpeedMax: 260}
+	if err := service.AutoMove(robotcap.Info{UID: 101, X: 100, Y: 80}, rc, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.steps) < 2 {
+		t.Fatal("expected multiple movement reports")
+	}
+	for i, step := range env.steps {
+		if step.stop != (i == len(env.steps)-1) || step.speed != env.steps[0].speed {
+			t.Fatalf("step %d interrupted the walk: %+v", i, step)
+		}
+	}
 }
 
 func (*captureMoveEnv) LoadMapCatalog() []shared.MapCatalogItem { return nil }

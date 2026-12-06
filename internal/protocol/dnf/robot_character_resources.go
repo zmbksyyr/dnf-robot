@@ -408,11 +408,17 @@ func (r *RobotVo) rememberPartyResourcesUnsafe() {
 	}
 	actor := r.partyDungeonWorld.actors[partyDungeonPlayerReference(r.partySelfPeer.uniqueID)]
 	if actor.hpKnown {
+		if r.characterResources.simulationInitialized {
+			r.characterResources.maxHP = max(r.characterResources.maxHP, actor.hp)
+		}
 		r.characterResources.syncPending = r.characterResources.syncPending || !r.characterResources.hpObserved || r.characterResources.hp != actor.hp
 		r.characterResources.hp = actor.hp
 		r.characterResources.hpObserved = true
 	}
 	if actor.mpKnown {
+		if r.characterResources.simulationInitialized {
+			r.characterResources.maxMP = max(r.characterResources.maxMP, actor.mp)
+		}
 		r.characterResources.syncPending = r.characterResources.syncPending || !r.characterResources.mpObserved || r.characterResources.mp != actor.mp
 		r.characterResources.mp = actor.mp
 		r.characterResources.mpObserved = true
