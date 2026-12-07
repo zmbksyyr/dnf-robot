@@ -1,5 +1,12 @@
 package robotconfig
 
+// Fallbacks shared by Default() and Normalize(); one source per value.
+const (
+	defaultAutoStoreIntervalMinSec    = 120
+	defaultSchedulerOnlineFillTimeout = 120
+	defaultSystemActorPollMS          = 3000
+)
+
 func Default() RuntimeConfig {
 	return RuntimeConfig{
 		LevelMin: 50, LevelMax: 85, Jobs: []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, GrowTypes: []int{0, 1, 2},
@@ -22,11 +29,11 @@ func Default() RuntimeConfig {
 		FollowRadiusX:          120, FollowRadiusY: 30, ShoutDelayMS: 1000, ShoutSendEnabled: true,
 		AutoActions: true, AutoMailNotify: true, AutoTargetOnlineCount: 20,
 		AutoMoveIntervalMinSec: 6, AutoMoveIntervalMaxSec: 18, AutoShoutIntervalMinSec: 45, AutoShoutIntervalMaxSec: 120,
-		AutoStoreProbabilityPercent: 5, AutoStoreIntervalMinSec: 120, AutoStoreIntervalMaxSec: 180, AutoStoreDurationSec: 120, AutoStoreTickSec: 10, AutoStoreMaxPositionTries: 10, AutoStoreFailCooldownSec: 60,
+		AutoStoreProbabilityPercent: 5, AutoStoreIntervalMinSec: defaultAutoStoreIntervalMinSec, AutoStoreIntervalMaxSec: 180, AutoStoreDurationSec: 120, AutoStoreTickSec: 10, AutoStoreMaxPositionTries: 10, AutoStoreFailCooldownSec: 60,
 		AutoGamePortStableSec: 15, AutoGamePortCheckTimeoutMS: 800,
-		SchedulerBadRecoverSec: 60, SchedulerBadFailures: 3, SchedulerMetricsIntervalSec: 10, SchedulerStoreConcurrent: 30, SchedulerOnlineBatchSize: 120, SchedulerOnlineStartRate: 20, SchedulerOnlineFillTimeout: 120,
+		SchedulerBadRecoverSec: 60, SchedulerBadFailures: 3, SchedulerMetricsIntervalSec: 10, SchedulerStoreConcurrent: 30, SchedulerOnlineBatchSize: 120, SchedulerOnlineStartRate: 20, SchedulerOnlineFillTimeout: defaultSchedulerOnlineFillTimeout,
 		SchedulerBreakerAbnormalPct: 30, SchedulerBreakerPauseSec: 300, SchedulerBreakerReleaseBatch: 20, SchedulerBreakerFloorPct: 70, SchedulerPortDownReleaseBatch: 20,
-		SystemActorPollMS: 3000, SystemManualActionTimeoutSec: 60, SystemPacketRatePerSec: 20,
+		SystemActorPollMS: defaultSystemActorPollMS, SystemManualActionTimeoutSec: 60, SystemPacketRatePerSec: 20,
 	}
 }
 
@@ -164,7 +171,7 @@ func Normalize(rc *RuntimeConfig) {
 		rc.AutoStoreProbabilityPercent = 100
 	}
 	if rc.AutoStoreIntervalMinSec <= 0 {
-		rc.AutoStoreIntervalMinSec = 60
+		rc.AutoStoreIntervalMinSec = defaultAutoStoreIntervalMinSec
 	}
 	if rc.AutoStoreIntervalMaxSec < rc.AutoStoreIntervalMinSec {
 		rc.AutoStoreIntervalMaxSec = rc.AutoStoreIntervalMinSec + 120
@@ -221,7 +228,7 @@ func Normalize(rc *RuntimeConfig) {
 		rc.SchedulerOnlineStartRate = 60
 	}
 	if rc.SchedulerOnlineFillTimeout <= 0 {
-		rc.SchedulerOnlineFillTimeout = 60
+		rc.SchedulerOnlineFillTimeout = defaultSchedulerOnlineFillTimeout
 	}
 	if rc.SchedulerBreakerAbnormalPct <= 0 {
 		rc.SchedulerBreakerAbnormalPct = 30
@@ -257,7 +264,7 @@ func Normalize(rc *RuntimeConfig) {
 		rc.SchedulerPortDownReleaseBatch = 120
 	}
 	if rc.SystemActorPollMS <= 0 {
-		rc.SystemActorPollMS = 1000
+		rc.SystemActorPollMS = defaultSystemActorPollMS
 	}
 	if rc.SystemActorPollMS < 100 {
 		rc.SystemActorPollMS = 100
