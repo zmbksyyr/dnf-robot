@@ -46,11 +46,11 @@ func benchDungeonFrame(b *testing.B) []byte {
 
 func benchDungeonRobot() *RobotVo {
 	vo := &RobotVo{
-		UID:                 17000021,
-		partySelfPeer:       partyIPPeer{slot: 1, slotKnown: true, uniqueID: 8},
-		partyPeers:          [4]partyIPPeer{{slot: 0, slotKnown: true, uniqueID: 7, accID: 17000015}},
-		partyDungeonFlags:   0,
-		partyDungeonWorld:   partyDungeonWorld{},
+		UID:                   17000021,
+		partySelfPeer:         partyIPPeer{slot: 1, slotKnown: true, uniqueID: 8},
+		partyPeers:            [4]partyIPPeer{{slot: 0, slotKnown: true, uniqueID: 7, accID: 17000015}},
+		partyDungeonFlags:     0,
+		partyDungeonWorld:     partyDungeonWorld{},
 		partyDungeonEnteredAt: time.Unix(1000, 0),
 	}
 	return vo
