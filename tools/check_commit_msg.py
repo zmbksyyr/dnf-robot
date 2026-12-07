@@ -22,7 +22,7 @@ import re
 import sys
 from pathlib import Path
 
-TYPES = ("feat", "fix", "refactor", "perf", "test", "docs", "build", "ci", "chore")
+TYPES = ("feat", "fix", "refactor", "style", "perf", "test", "docs", "build", "ci", "chore")
 SUBJECT = re.compile(
     r"^(?P<type>" + "|".join(TYPES) + r")"
     r"(?P<scope>\([a-z0-9][a-z0-9./_-]*\))?"
@@ -65,6 +65,7 @@ def selftest() -> int:
         ("fix: handle empty table", 0),
         ("refactor(dnf/party)!: drop legacy field", 0),
         ("chore(governance): add hook", 0),
+        ("style(protocol): gofmt benchmark test", 0),
         ("Merge branch 'x'", 0),
         ("fixup! feat(pvf): add parser", 0),
         ("", 1),

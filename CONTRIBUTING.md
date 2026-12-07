@@ -9,7 +9,7 @@
 
 Conventional Commits：`type(scope): subject`
 
-- type：`feat` / `fix` / `refactor` / `perf` / `test` / `docs` / `build` / `ci` / `chore`
+- type：`feat` / `fix` / `refactor` / `style` / `perf` / `test` / `docs` / `build` / `ci` / `chore`
 - scope：受影响的包或文件域
 - body 写三件事：**为什么改、影响范围、怎么验证**
 - 无自动化覆盖的改动必须写：`无自动化覆盖，验证方式=...`
