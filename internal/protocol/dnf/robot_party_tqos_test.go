@@ -190,16 +190,8 @@ func TestPartyTQOSSequenceAfterHandlesWraparound(t *testing.T) {
 }
 
 func TestRobotPartyTQOSPeriodicallyRetransmitsOriginalState2UntilACK(t *testing.T) {
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 
 	codec := partyTQOSCodec{key: 0x7e}
 	vo := &RobotVo{UID: 17000001}
@@ -280,16 +272,8 @@ func TestRobotPartyUDPStandaloneACKDrainsReliableFrame(t *testing.T) {
 }
 
 func TestRobotPartyTQOSPeriodicState2RetryIsBounded(t *testing.T) {
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 
 	vo := &RobotVo{UID: 17000001}
 	vo.partySelfPeer = partyIPPeer{uniqueID: 2, accID: 17000001, slot: 1, slotKnown: true}

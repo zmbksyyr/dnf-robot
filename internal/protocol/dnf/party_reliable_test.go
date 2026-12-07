@@ -9,16 +9,8 @@ import (
 )
 
 func TestPartyGeneratedReliableFrameRetransmitsUntilACK(t *testing.T) {
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 
 	now := time.Unix(1000, 0)
 	remote := receiver.LocalAddr().(*net.UDPAddr)
@@ -53,16 +45,8 @@ func TestPartyGeneratedReliableFrameRetransmitsUntilACK(t *testing.T) {
 }
 
 func TestPartyGeneratedReliableStallReopensTQOSEpoch(t *testing.T) {
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 
 	now := time.Unix(2000, 0)
 	remote := receiver.LocalAddr().(*net.UDPAddr)
@@ -131,16 +115,8 @@ func TestPartyRouteFailureKeepsReadyAlternateRoute(t *testing.T) {
 }
 
 func TestPartyReadyRouteHeartbeatReusesState2Sequence(t *testing.T) {
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 
 	now := time.Unix(3000, 0)
 	remote := receiver.LocalAddr().(*net.UDPAddr)

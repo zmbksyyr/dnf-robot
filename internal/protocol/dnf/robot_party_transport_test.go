@@ -22,16 +22,8 @@ func (panicLocalAddrConn) LocalAddr() net.Addr {
 }
 
 func TestPartyRobotPeersNegotiateOverDynamicUDP(t *testing.T) {
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 
 	vo := &RobotVo{partyUDPConn: sender}
 	vo.partySelfPeer = partyIPPeer{uniqueID: 1, accID: 17000001, slot: 1, slotKnown: true}
@@ -81,11 +73,7 @@ func TestPartyUDPReadErrorsUseBoundedRetryBackoff(t *testing.T) {
 }
 
 func TestPartyUDPLoopRetriesRobotPeerProbe(t *testing.T) {
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
+	receiver := listenUDP(t)
 	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
@@ -125,16 +113,8 @@ func TestPartyUDPLoopRetriesRobotPeerProbe(t *testing.T) {
 }
 
 func TestPartyRobotPeerNegotiationDoesNotDependOnAccountOrder(t *testing.T) {
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 
 	vo := &RobotVo{partyUDPConn: sender, partyUDPRunning: true}
 	vo.partySelfPeer = partyIPPeer{uniqueID: 2, accID: 17000002, slot: 2, slotKnown: true}
@@ -175,16 +155,8 @@ func TestPartyPeerForUDPAcceptsAccountOnlyRobotPeer(t *testing.T) {
 }
 
 func TestPartyRobotPeerProbeRestartsAfterCooldown(t *testing.T) {
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 
 	vo := &RobotVo{partyUDPConn: sender, partyUDPRunning: true}
 	vo.partySelfPeer = partyIPPeer{uniqueID: 1, accID: 17000001, slot: 1, slotKnown: true}
@@ -207,11 +179,7 @@ func TestPartyRobotPeerProbeRestartsAfterCooldown(t *testing.T) {
 }
 
 func TestPartyUDPPortFallsBackWhenRequestedPortIsBusy(t *testing.T) {
-	busy, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer busy.Close()
+	busy := listenUDP(t)
 	requested := busy.LocalAddr().(*net.UDPAddr)
 	vo := &RobotVo{UID: 17000001}
 	if !vo.startPartyUDPUnsafe(&net.TCPAddr{IP: requested.IP, Port: requested.Port}) {
@@ -265,11 +233,7 @@ func TestPartyUDPLoopRunsOnlyWhilePartyActive(t *testing.T) {
 }
 
 func TestShouldReplyPartyUDP(t *testing.T) {
-	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
+	conn := listenUDP(t)
 	local := conn.LocalAddr().(*net.UDPAddr)
 	if shouldReplyPartyUDP(conn, local) {
 		t.Fatal("same socket should be treated as a self-loop")
@@ -338,11 +302,7 @@ func TestPartyTransportBuildersRejectLengthTruncation(t *testing.T) {
 }
 
 func TestPartyRouteFallsBackWhenCachedTransportIsUnavailable(t *testing.T) {
-	udpConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer udpConn.Close()
+	udpConn := listenUDP(t)
 	vo := &RobotVo{partyUDPConn: udpConn, partyUDPRunning: true}
 	vo.partyPeers[0] = partyIPPeer{uniqueID: 1, accID: 18000000, slot: 0, slotKnown: true, outerIP: net.IPv4(127, 0, 0, 1), port: 5063}
 	vo.partyPeerRoute[0] = 2
@@ -363,11 +323,7 @@ func TestPartyRouteFallsBackWhenCachedTransportIsUnavailable(t *testing.T) {
 }
 
 func TestPartyRouteIgnoresInvalidCachedRoute(t *testing.T) {
-	udpConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer udpConn.Close()
+	udpConn := listenUDP(t)
 
 	vo := &RobotVo{partyUDPConn: udpConn, partyUDPRunning: true}
 	vo.partyPeers[0] = partyIPPeer{uniqueID: 1, accID: 18000000, slot: 0, slotKnown: true, outerIP: net.IPv4(127, 0, 0, 1), port: 5063}
@@ -607,11 +563,7 @@ func TestPartyRelayQueuedWriteDoesNotHoldRobotMutex(t *testing.T) {
 func TestPartyRelayWriteFailureDetachesAndFallsBackToUDP(t *testing.T) {
 	robotConn, peerConn := net.Pipe()
 	_ = peerConn.Close()
-	udpConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer udpConn.Close()
+	udpConn := listenUDP(t)
 
 	vo := &RobotVo{UID: 17000001, State: StateRun, partyRelayConn: robotConn, partyUDPConn: udpConn, partyUDPRunning: true}
 	peer := partyIPPeer{uniqueID: 7, accID: 18000000, slot: 0, slotKnown: true, outerIP: net.IPv4(127, 0, 0, 1), port: 5063}
@@ -620,7 +572,7 @@ func TestPartyRelayWriteFailureDetachesAndFallsBackToUDP(t *testing.T) {
 	vo.partyPeerRouteAt[0] = time.Now()
 
 	vo.mu.Lock()
-	_, err = vo.sendPartyTransportUnsafe(nil, peer, 2, []byte("write failure"))
+	_, err := vo.sendPartyTransportUnsafe(nil, peer, 2, []byte("write failure"))
 	vo.mu.Unlock()
 	if err != nil {
 		t.Fatalf("queue relay write: %v", err)
@@ -646,11 +598,7 @@ func TestPartyRelayWriteFailureDetachesAndFallsBackToUDP(t *testing.T) {
 }
 
 func TestPartyRouteFallsBackToRelayWhenUDPLoopStopped(t *testing.T) {
-	udpConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer udpConn.Close()
+	udpConn := listenUDP(t)
 	relay, peerConn := net.Pipe()
 	defer relay.Close()
 	defer peerConn.Close()

@@ -188,16 +188,8 @@ func TestPartySkillCandidatesRequireWhitelistAndPVF(t *testing.T) {
 
 func TestRobotSendsBoundedDungeonSkillState(t *testing.T) {
 	setPartyCombatTestEnabled(t)
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 	remote := receiver.LocalAddr().(*net.UDPAddr)
 	now := time.Unix(200, 0)
 	vo := &RobotVo{
@@ -322,16 +314,8 @@ func TestPartySkillRecoveryFailureBacksOffAndBlocksCast(t *testing.T) {
 
 func flushQueuedDungeonFollow(t *testing.T, vo *RobotVo, frame []byte, peer partyIPPeer) []byte {
 	t.Helper()
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 	remote := receiver.LocalAddr().(*net.UDPAddr)
 	peer.outerIP = append(net.IP(nil), remote.IP...)
 	peer.port = uint16(remote.Port)
@@ -565,16 +549,8 @@ func TestPartyDungeonSkillYieldsToPendingFollow(t *testing.T) {
 // queue. That future position must not postpone a skill whose timer has fired.
 func TestPartyDungeonSkillDoesNotStarveBehindFutureMovement(t *testing.T) {
 	setPartyCombatTestEnabled(t)
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 	remote := receiver.LocalAddr().(*net.UDPAddr)
 	now := time.Now()
 	vo := &RobotVo{

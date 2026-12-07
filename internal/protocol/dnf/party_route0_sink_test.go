@@ -19,11 +19,7 @@ func TestPartyRoute0SinkDropsDatagrams(t *testing.T) {
 		t.Fatal("route0 sink did not retain exclusive ownership of its UDP port")
 	}
 
-	client, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	client := listenUDP(t)
 	if _, err := client.WriteToUDP([]byte("route0 probe"), addr); err != nil {
 		t.Fatal(err)
 	}

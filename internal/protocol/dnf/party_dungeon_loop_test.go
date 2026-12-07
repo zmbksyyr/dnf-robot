@@ -21,16 +21,8 @@ func TestPartyDungeonLoopEnterAttackClearNextRoomTown(t *testing.T) {
 	r.partySkillReadyAt = map[byte]time.Time{}
 	r.partySkillNextAt = now
 
-	receiver, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer receiver.Close()
-	sender, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sender.Close()
+	receiver := listenUDP(t)
+	sender := listenUDP(t)
 	remote := receiver.LocalAddr().(*net.UDPAddr)
 	r.partyPeers[0].outerIP, r.partyPeers[0].port = remote.IP, uint16(remote.Port)
 
