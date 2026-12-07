@@ -21,7 +21,26 @@ const (
 	marketConfigMaxResultActions = 100_000
 )
 
+// validateMarketConfig 只负责顺序：每个配置段一个校验器，先报第一个错误。
+// 顺序与拆分前逐行一致，报错文本不变。
 func validateMarketConfig(cfg Config) error {
+	for _, validate := range []func(Config) error{
+		validateMarketDatabases,
+		validateMarketItemInfo,
+		validateMarketSystemOwner,
+		validateMarketCollector,
+		validateMarketRestock,
+		validateMarketCera,
+		validateMarketAuto,
+	} {
+		if err := validate(cfg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateMarketDatabases(cfg Config) error {
 	for key, value := range map[string]string{
 		"database.game_db":    cfg.GameDB,
 		"database.auction_db": cfg.AuctionDB,
@@ -31,6 +50,10 @@ func validateMarketConfig(cfg Config) error {
 			return fmt.Errorf("%s must be a non-empty SQL identifier", key)
 		}
 	}
+	return nil
+}
+
+func validateMarketItemInfo(cfg Config) error {
 	if len(cfg.ItemInfoTargets) == 0 {
 		return fmt.Errorf("iteminfo.targets must contain at least one path")
 	}
@@ -45,6 +68,10 @@ func validateMarketConfig(cfg Config) error {
 		}
 		targets[target] = struct{}{}
 	}
+	return nil
+}
+
+func validateMarketSystemOwner(cfg Config) error {
 	if cfg.SystemOwner.IDBase == 0 || cfg.SystemOwner.BuyerBase == 0 {
 		return fmt.Errorf("system_owner id_base and buyer_base must be positive")
 	}
@@ -54,7 +81,10 @@ func validateMarketConfig(cfg Config) error {
 	if cfg.SystemOwner.RotateEvery <= 0 {
 		return fmt.Errorf("system_owner.rotate_every must be positive")
 	}
+	return nil
+}
 
+func validateMarketCollector(cfg Config) error {
 	if err := validateMarketLimits("auction_collect", cfg.Collector.MaxActions, cfg.Collector.MaxConcurrent); err != nil {
 		return err
 	}
@@ -64,7 +94,10 @@ func validateMarketConfig(cfg Config) error {
 	if err := validateProbability("auction_collect.out_of_range_probability", cfg.Collector.OutRangeProbability); err != nil {
 		return err
 	}
+	return nil
+}
 
+func validateMarketRestock(cfg Config) error {
 	r := cfg.Restock
 	equipmentRarities, err := normalizeAllowedRarities(r.EquipmentAllowedRarities)
 	if err != nil {
@@ -155,10 +188,17 @@ func validateMarketConfig(cfg Config) error {
 	if r.PerItemDelayMS < 0 || r.PerItemDelayMS > marketConfigMaxDelayMS {
 		return fmt.Errorf("auction_price.per_item_delay_ms must be in 0..%d", marketConfigMaxDelayMS)
 	}
+	return nil
+}
 
+func validateMarketCera(cfg Config) error {
 	if err := validateCeraItems(cfg.Cera.Items); err != nil {
 		return err
 	}
+	return nil
+}
+
+func validateMarketAuto(cfg Config) error {
 	if len(cfg.Auto.Markets) == 0 {
 		return fmt.Errorf("auto.markets must contain at least one market")
 	}
@@ -181,6 +221,7 @@ func validateMarketConfig(cfg Config) error {
 	if err := validateMarketLimits("auto", cfg.Auto.MaxActions, cfg.Auto.MaxConcurrent); err != nil {
 		return err
 	}
+	return nil
 	return nil
 }
 
