@@ -166,17 +166,17 @@ func (dw *DeployWindow) doRestart() error {
 	}
 	client, err := sshConnectWithRetry(dw.hostEdit.Text(), dw.portEdit.Text(), dw.userEdit.Text(), dw.passEdit.Text(), 3)
 	if err != nil {
-		return fmt.Errorf("SSH 连接 %s 失败(已重试): %v", endpoint, err)
+		return fmt.Errorf("SSH 连接 %s 失败(已重试): %w", endpoint, err)
 	}
 	defer client.Close()
 	dw.appendLog(fmt.Sprintf("SSH %s 连接成功", endpoint))
 
 	if err := dw.killRemoteRobot(client); err != nil {
-		return fmt.Errorf("停止旧 robot 失败: %v", err)
+		return fmt.Errorf("停止旧 robot 失败: %w", err)
 	}
 
 	if err := runCmdBg(client, robotStartCommand); err != nil {
-		return fmt.Errorf("启动 robot 失败: %v", err)
+		return fmt.Errorf("启动 robot 失败: %w", err)
 	}
 
 	time.Sleep(2 * time.Second)
@@ -213,7 +213,7 @@ func stopRemoteRobot(remote remoteRobotStopper, report func(string)) error {
 		return fmt.Errorf("远程进程控制器未初始化")
 	}
 	if err := remote.run("pkill -TERM -f '^/root/robot$' 2>/dev/null; pkill -TERM -f '^/root/robot --web-admin' 2>/dev/null; pkill -TERM -f '^/root/robot --bounded-log-sink( |$)' 2>/dev/null; true"); err != nil {
-		return fmt.Errorf("发送 SIGTERM 失败: %v", err)
+		return fmt.Errorf("发送 SIGTERM 失败: %w", err)
 	}
 	if remote.wait != nil {
 		remote.wait()
@@ -221,7 +221,7 @@ func stopRemoteRobot(remote remoteRobotStopper, report func(string)) error {
 
 	check, err := remote.output("pgrep -f '^/root/robot$|^/root/robot --web-admin|^/root/robot --bounded-log-sink( |$)' || true")
 	if err != nil {
-		return fmt.Errorf("检查 SIGTERM 结果失败: %v", err)
+		return fmt.Errorf("检查 SIGTERM 结果失败: %w", err)
 	}
 	check = strings.TrimSpace(check)
 	if check != "" {
@@ -229,14 +229,14 @@ func stopRemoteRobot(remote remoteRobotStopper, report func(string)) error {
 			report(fmt.Sprintf("仍有 robot 残留 PID: %s，逐个强杀 ...", check))
 		}
 		if err := remote.run(fmt.Sprintf("kill -9 %s 2>/dev/null; true", strings.ReplaceAll(check, "\n", " "))); err != nil {
-			return fmt.Errorf("发送 SIGKILL 失败: %v", err)
+			return fmt.Errorf("发送 SIGKILL 失败: %w", err)
 		}
 		if remote.wait != nil {
 			remote.wait()
 		}
 		check2, err := remote.output("pgrep -f '^/root/robot$|^/root/robot --web-admin|^/root/robot --bounded-log-sink( |$)' || true")
 		if err != nil {
-			return fmt.Errorf("检查 SIGKILL 结果失败: %v", err)
+			return fmt.Errorf("检查 SIGKILL 结果失败: %w", err)
 		}
 		check2 = strings.TrimSpace(check2)
 		if check2 != "" {
@@ -252,13 +252,13 @@ func stopRemoteRobot(remote remoteRobotStopper, report func(string)) error {
 func (dw *DeployWindow) doDeploy() error {
 	exe, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("无法获取程序路径: %v", err)
+		return fmt.Errorf("无法获取程序路径: %w", err)
 	}
 	robotPath := filepath.Join(filepath.Dir(exe), "robot")
 
 	localInfo, err := os.Stat(robotPath)
 	if err != nil {
-		return fmt.Errorf("找不到 robot 程序 (同目录下): %v", err)
+		return fmt.Errorf("找不到 robot 程序 (同目录下): %w", err)
 	}
 	localSize := localInfo.Size()
 	dw.appendLog(fmt.Sprintf("本地 robot: %s (%d bytes)", robotPath, localSize))
@@ -269,19 +269,19 @@ func (dw *DeployWindow) doDeploy() error {
 	}
 	client, err := sshConnectWithRetry(dw.hostEdit.Text(), dw.portEdit.Text(), dw.userEdit.Text(), dw.passEdit.Text(), 3)
 	if err != nil {
-		return fmt.Errorf("SSH 连接 %s 失败(已重试): %v", endpoint, err)
+		return fmt.Errorf("SSH 连接 %s 失败(已重试): %w", endpoint, err)
 	}
 	defer client.Close()
 	dw.appendLog(fmt.Sprintf("SSH %s 连接成功", endpoint))
 
 	if err := uploadFile(client, robotPath); err != nil {
-		return fmt.Errorf("上传 robot 失败: %v", err)
+		return fmt.Errorf("上传 robot 失败: %w", err)
 	}
 	dw.appendLog("上传 " + remoteRobotUploadPath + " 完成")
 
 	remoteSize, err := runCmdOutput(client, fmt.Sprintf("stat -c %%s %s", remoteRobotUploadPath))
 	if err != nil {
-		return fmt.Errorf("无法验证远程文件: %v", err)
+		return fmt.Errorf("无法验证远程文件: %w", err)
 	}
 	remoteSize = strings.TrimSpace(remoteSize)
 	rs, parseErr := strconv.ParseInt(remoteSize, 10, 64)
@@ -291,7 +291,7 @@ func (dw *DeployWindow) doDeploy() error {
 	dw.appendLog(fmt.Sprintf("文件大小校验通过 (%d bytes)", rs))
 
 	if err := runCmd(client, fmt.Sprintf("chmod +x %s", remoteRobotUploadPath)); err != nil {
-		return fmt.Errorf("设置权限失败: %v", err)
+		return fmt.Errorf("设置权限失败: %w", err)
 	}
 	dw.appendLog("chmod +x 完成")
 
@@ -304,11 +304,11 @@ func (dw *DeployWindow) doDeploy() error {
 	}
 
 	if err := dw.killRemoteRobot(client); err != nil {
-		return fmt.Errorf("停止旧 robot 失败: %v", err)
+		return fmt.Errorf("停止旧 robot 失败: %w", err)
 	}
 
 	if err := runCmd(client, fmt.Sprintf("mv %s /root/robot", remoteRobotUploadPath)); err != nil {
-		return fmt.Errorf("替换 robot 失败: %v", err)
+		return fmt.Errorf("替换 robot 失败: %w", err)
 	}
 	dw.appendLog("替换 robot 完成")
 
@@ -316,7 +316,7 @@ func (dw *DeployWindow) doDeploy() error {
 		configBackup := fmt.Sprintf("/root/config.bak.%s", time.Now().Format("20060102_150405.000"))
 		dw.appendLog(fmt.Sprintf("全新安装：重建 /root/config；旧配置存在时备份到 %s", configBackup))
 		if err := runCmd(client, backupAndResetConfigCommand(configBackup)); err != nil {
-			return fmt.Errorf("备份并重建 /root/config 失败: %v", err)
+			return fmt.Errorf("备份并重建 /root/config 失败: %w", err)
 		}
 		dw.appendLog("/root/config 已重建，旧配置备份最多保留 3 份")
 	} else {
@@ -324,7 +324,7 @@ func (dw *DeployWindow) doDeploy() error {
 	}
 
 	if err := runCmdBg(client, robotStartCommand); err != nil {
-		return fmt.Errorf("启动 robot 失败: %v", err)
+		return fmt.Errorf("启动 robot 失败: %w", err)
 	}
 
 	time.Sleep(2 * time.Second)
