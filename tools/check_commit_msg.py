@@ -10,6 +10,10 @@ Used by the ``commit-msg`` hook; also runnable by hand:
 Merge commits, revert commits and fixup!/squash! are always accepted.
 The hook is a guard rail, not a gate: ``git commit --no-verify`` bypasses it.
 
+Messages are ASCII on purpose: cmd.exe and Windows PowerShell decode child
+process output with the OEM/ANSI code page, so UTF-8 Chinese would print as
+mojibake. Keep this file's output plain ASCII.
+
 Standard library only.
 """
 from __future__ import annotations
@@ -33,28 +37,26 @@ def problems(message: str) -> list[str]:
     while lines and not lines[0].strip():
         lines.pop(0)
     if not lines:
-        return ["提交信息为空"]
+        return ["empty commit message"]
     first = lines[0].rstrip()
     if first.startswith(ALLOWED_PREFIXES):
         return []
     if first.startswith("#"):
-        return ["第一行是注释，无法判断提交类型"]
+        return ["first line is a comment; cannot tell the commit type"]
     match = SUBJECT.match(first)
     if not match:
         return [
-            "第一行不是 Conventional Commits 格式：type(scope): subject",
-            f"  type 只能是：{', '.join(TYPES)}",
-            f"  实际：{first!r}",
+            "first line is not Conventional Commits: type(scope): subject",
+            "  allowed types: " + ", ".join(TYPES),
+            "  got: " + repr(first),
         ]
     found = []
     subject = match.group("subject").strip()
     if not subject:
-        found.append("subject 不能为空")
+        found.append("subject must not be empty")
     if len(first) > MAX_SUBJECT:
-        found.append(f"第一行 {len(first)} 字符，超过 {MAX_SUBJECT}")
-    if found:
-        return found
-    return []
+        found.append(f"first line is {len(first)} chars, limit is {MAX_SUBJECT}")
+    return found
 
 
 def selftest() -> int:
@@ -98,11 +100,11 @@ def main() -> int:
     found = problems(message)
     if not found:
         return 0
-    print("提交信息不符合 Conventional Commits：")
+    print("commit message rejected:")
     for line in found:
         print("  " + line)
-    print('示例：fix(pvf): 修正 stringtable 越界读取')
-    print("确认无需修改时可用 git commit --no-verify 跳过。")
+    print("example: fix(pvf): correct stringtable bounds check")
+    print("bypass once with: git commit --no-verify")
     return 1
 
 
