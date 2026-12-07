@@ -1,6 +1,7 @@
 package architecture_test
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -456,4 +457,41 @@ func pathUnderAny(root string, path string, dirs []string) bool {
 		}
 	}
 	return false
+}
+
+// The repository currently has zero TODO/FIXME/HACK markers; keep it that way.
+// Markers are split so this file does not match itself.
+func TestProductionCodeHasNoTodoMarkers(t *testing.T) {
+	root := repoRoot(t)
+	markers := []string{"TO" + "DO", "FIX" + "ME", "HA" + "CK"}
+	for _, dir := range []string{"internal", "cmd"} {
+		base := filepath.Join(root, dir)
+		err := filepath.WalkDir(base, func(path string, entry os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				if entry.Name() == "architecture" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			data, readErr := os.ReadFile(path)
+			if readErr != nil {
+				return readErr
+			}
+			for _, marker := range markers {
+				if bytes.Contains(data, []byte(marker)) {
+					t.Errorf("%s contains a %s marker; use doc/ or the commit body instead", path, marker)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", dir, err)
+		}
+	}
 }
