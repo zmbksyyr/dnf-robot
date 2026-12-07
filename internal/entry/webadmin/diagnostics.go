@@ -374,7 +374,7 @@ func listeningProcessPorts() (map[int]listeningPort, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ss/netstat unavailable: %w", err)
 	}
-	portRE := regexp.MustCompile(`[:.]([0-9]{1,5})\s`)
+	portRE := netstatPortRE
 	result := map[int]listeningPort{}
 	for _, line := range strings.Split(string(out), "\n") {
 		pm := portRE.FindStringSubmatch(line)
@@ -477,6 +477,8 @@ func netstatLocalPort(address string) (int, bool) {
 	port, err := strconv.Atoi(strings.Trim(address[idx+1:], "[]"))
 	return port, err == nil && port > 0 && port <= 65535
 }
+
+var netstatPortRE = regexp.MustCompile(`[:.]([0-9]{1,5})\s`)
 
 var netstatProcessPattern = regexp.MustCompile(`([0-9]+)/([A-Za-z0-9_.-]+)`)
 
