@@ -1,5 +1,6 @@
 # Go build/test artifacts
 *.exe
+*.syso
 *.test
 *.out
 coverage.out

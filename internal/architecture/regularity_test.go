@@ -22,6 +22,7 @@ var forbiddenFileNameTokens = []string{
 
 var forbiddenRuntimeArtifactSuffixes = []string{
 	".bak",
+	".syso",
 	".jsonl",
 	".log",
 	".tmp",
