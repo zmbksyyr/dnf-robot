@@ -1,6 +1,6 @@
 # Windows 宿主接口
 
-Robot 是独立 amd64 EXE，关闭 CGO，与 Linux 共用业务和协议。Windows 宿主提供服务身份和生命周期控制，Robot 管理自己的配置、资源、数据库连接与调度。
+Windows 与 Linux 共用 Robot 的业务和协议。Windows 运行独立 amd64 EXE（CGO 关闭），宿主提供服务身份与生命周期控制。
 
 ## 运行契约
 
@@ -10,12 +10,9 @@ Robot 是独立 amd64 EXE，关闭 CGO，与 Linux 共用业务和协议。Windo
 - game、auction、point 为必需服务；PID 关联核对实际进程路径和原 ELF 身份。
 - game 目录提供配对密钥；Robot 同步到自己的 keys 目录并初始化资源。
 
-Native 管理模块生命周期。Robot 开启时由 Robot 负责市场维护，避免与 Native 的拍卖维护重复执行。Windows 明确禁用 `/root/run`、`/root/stop` 操作；Linux 保留原 `/proc`、信号及脚本入口。
+启用 Robot 时由它维护市场；关闭后交回 Native。Windows 禁用 `/root/run`、`/root/stop`；Linux 沿用脚本、信号和 `/proc`。
 
-部署器使用 `python -B tools/build_deploy_launcher.py` 构建，默认输出到仓库外的
-`../x/dnf-robot/deploy-launcher.exe`。该入口固定 `rsrc` 版本，在临时源码副本中生成
-manifest 资源，并在交付前检查成品 PE 确实包含 `RT_MANIFEST`；直接执行 `go build`
-不属于部署器的完整构建流程。
+部署器用 `python -B tools/build_deploy_launcher.py` 构建，输出 `../x/dnf-robot/deploy-launcher.exe`。脚本用固定版 `rsrc` 在临时副本生成资源并校验成品的 `RT_MANIFEST`。
 
 ## 生命周期和性能
 

@@ -49,4 +49,4 @@ python2.7 /root/vm_random_stability.py 1
 python2.7 /root/vm_random_stability.py 1 1h
 ```
 
-结果写入 `/root/config/logs/stability/robot_stability_*`。从未完成阶段续跑，避免重验已完成项。数据库故障测试只断开已匹配到 Robot 的连接，不重启 MySQL；新 core 文件视为失败。脚本恢复测试数据并汇总 coverage、samples 和 summary。
+结果写入 `/root/config/logs/stability/robot_stability_*`。从未完成阶段续跑。数据库故障测试只断开已匹配到 Robot 的连接，不重启 MySQL；新 core 文件视为失败。脚本恢复测试数据并汇总 coverage、samples 和 summary。

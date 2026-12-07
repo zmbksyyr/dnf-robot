@@ -1,25 +1,10 @@
 # 贡献指南
 
-## 分支
+治理与重构在 `governance/cleanup` 分批提交，评审通过后合并到 `main`。每个提交只处理一个改动。
 
-- `main` 只接受评审通过的合并，**不直接提交**。
-- 治理与重构在 `governance/cleanup` 上进行，按批次提交，一批一个原子提交。
+提交标题用 `type(scope): subject`。type 可选 `feat`、`fix`、`refactor`、`style`、`perf`、`test`、`docs`、`build`、`ci`、`chore`。正文写明原因、范围和验证结果；无自动化覆盖时写 `无自动化覆盖，验证方式=...`。
 
-## 提交信息
-
-Conventional Commits：`type(scope): subject`
-
-- type：`feat` / `fix` / `refactor` / `style` / `perf` / `test` / `docs` / `build` / `ci` / `chore`
-- scope：受影响的包或文件域
-- body 写三件事：**为什么改、影响范围、怎么验证**
-- 无自动化覆盖的改动必须写：`无自动化覆盖，验证方式=...`
-
-## 通用规则
-
-- 不新增第三方依赖；标准库或已有依赖能解决的，不引入新包。
-- 删除代码前先确认无引用（grep 全库 + 构建 + 测试）。
-- 结构调整只搬代码、不改行为；每批改动后跑对应验证。
-- 文档合并时在文首标注「合并自 xxx」，原文进 `docs/archive/`。
+复用标准库和已有依赖。删除代码前检查全库引用、构建和测试。结构调整保持原行为。合并文档时在文首标注来源，原文存入 `docs/archive/`。
 
 ## 提交前检查
 

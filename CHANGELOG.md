@@ -1,8 +1,5 @@
 # 变更记录
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
-历史逐条验证记录保留在 git log 与各仓库原有文档中；需要追溯时以提交历史为准。
-
 ## [Unreleased]
 
 ### Added
