@@ -12,6 +12,11 @@ Robot 是独立 amd64 EXE，关闭 CGO，与 Linux 共用业务和协议。Windo
 
 Native 管理模块生命周期。Robot 开启时由 Robot 负责市场维护，避免与 Native 的拍卖维护重复执行。Windows 明确禁用 `/root/run`、`/root/stop` 操作；Linux 保留原 `/proc`、信号及脚本入口。
 
+部署器使用 `python -B tools/build_deploy_launcher.py` 构建，默认输出到仓库外的
+`../x/dnf-robot/deploy-launcher.exe`。该入口固定 `rsrc` 版本，在临时源码副本中生成
+manifest 资源，并在交付前检查成品 PE 确实包含 `RT_MANIFEST`；直接执行 `go build`
+不属于部署器的完整构建流程。
+
 ## 生命周期和性能
 
 - Web 重开在 Windows 同一主 PID 内重建运行资源，等待 HTTP 活动响应排空。后台子进程使用分离控制台方式。

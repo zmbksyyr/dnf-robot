@@ -18,10 +18,15 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: stable
+          go-version: "1.26.4"
           cache-dependency-path: |
             go.sum
             tools/deploy-launcher/go.sum
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Test main project
         run: go test ./...
@@ -43,17 +48,9 @@ jobs:
           go build -trimpath -ldflags="-s -w" -o dist/robot ./cmd/robot
           Copy-Item -LiteralPath dist/robot -Destination dist/robot-no-upx
 
-      - name: Generate deploy launcher manifest resource
-        working-directory: tools/deploy-launcher
-        shell: pwsh
-        run: |
-          go install github.com/akavel/rsrc@latest
-          rsrc -manifest app.manifest -o rsrc.syso
-
       - name: Build deploy launcher
-        working-directory: tools/deploy-launcher
         shell: pwsh
-        run: go build -trimpath -ldflags="-s -w -H windowsgui" -o ../../dist/deploy-launcher.exe .
+        run: python -B tools/build_deploy_launcher.py --output dist/deploy-launcher.exe
 
       - name: Compress executables
         shell: pwsh

@@ -7,6 +7,7 @@
 
 ### Added
 
+- `tools/build_deploy_launcher.py`：固定资源工具版本、在临时副本构建部署器并校验成品 manifest。
 - 治理基线：新增 `CONTRIBUTING.md`、`.editorconfig`，建立 `governance/cleanup` 分支与提交约定。
 - `internal/foundation/envfacts`：`/root/run`、`/root/stop`、`/home/neople` 等固定路径的单一来源。
 - `internal/shared.DefaultChannelNo`：频道号 3011 的唯一定义。
@@ -23,5 +24,6 @@
 
 ### Fixed
 
+- 删除市场配置校验的不可达返回；CI/Release 统一验证部署器模块及 manifest 构建入口。
 - `Default()` 与 `Normalize()` 的 3 处默认值漂移（自动摆摊间隔、在线补足超时、系统轮询间隔）。
 - `rsa.go` 注释与实际算法（裸 RSA，无 PKCS#1 填充）一致。

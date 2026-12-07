@@ -222,7 +222,6 @@ func validateMarketAuto(cfg Config) error {
 		return err
 	}
 	return nil
-	return nil
 }
 
 func validateRarityScoreCurve(name, curve string) error {

@@ -33,3 +33,25 @@ jobs:
 
       - name: go test -race
         run: go test -race ./...
+
+  deploy-launcher:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.4"
+          cache-dependency-path: tools/deploy-launcher/go.sum
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: deploy launcher tests
+        working-directory: tools/deploy-launcher
+        run: go test ./...
+
+      - name: reproducible manifest build
+        shell: pwsh
+        run: python -B tools/build_deploy_launcher.py --output "$env:RUNNER_TEMP\deploy-launcher.exe"
