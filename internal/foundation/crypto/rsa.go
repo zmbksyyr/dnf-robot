@@ -35,7 +35,7 @@ func GetLoginKey(uid uint32, key *rsa.PrivateKey) (string, error) {
 	// bytes 0-3: swapped UID
 	binary.LittleEndian.PutUint32(token[0:4], swapped)
 
-	// bytes 4-35: UID decimal string with \\0 padding (report.md fix, NOT 0x01)
+	// bytes 4-35: decimal UID, NUL padded (the original writes zeros here, not 0x01)
 	uidStr := fmt.Sprintf("%d", uid)
 	copy(token[4:], []byte(uidStr))
 	// rest of bytes 4-35 already zero from make()
@@ -54,7 +54,8 @@ func GetLoginKey(uid uint32, key *rsa.PrivateKey) (string, error) {
 	token[44] = 0x01
 	token[45] = 0x01
 
-	// [C++->Go] OpenSSL RSA_private_encrypt with PKCS1 padding
+	// Raw RSA private-key operation (no padding), same as the original
+	// RSA_private_encrypt(..., RSA_NO_PADDING) call in the LoginKey path.
 	encrypted, err := RSAPrivateEncrypt(key, token)
 	if err != nil {
 		return "", err
