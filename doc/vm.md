@@ -9,11 +9,13 @@
 | VM / SSH | `192.168.200.131`，`root / 123456` |
 | Web | `http://192.168.200.131:8112`，密码 `twadmin` |
 | Robot API / 队伍 UDP | `8111 / 5063` |
-| Game / Monitor / Bridge | `10011 / 30303 / 7000` |
+| Game / Monitor | `10011 / 30303` |
 | Relay / Auction / Point | `7200 / 30803 / 30603` |
 | 部署 / 主程序 / 配置 | `/root`、`/root/robot`、`/root/config` |
 | 游戏 / 核心启停 | `/home/neople/game`、`/root/run`、`/root/stop` |
 | 数据库 | `127.0.0.1:3306`，`game / uu5!^%jg`，主库 `d_taiwan` |
+
+上表是默认值，实际端口以 `conf/config.ini` 的 `[Ports]` 为准；7000 端口的桥接属于外部组件，不由 Robot 配置生成。
 
 主配置为 `conf/config.ini`；机器人和市场配置为 `conf/robot_config.ini`、`conf/market_config.ini`。生成文件分别存入 `conf/templates/keys/pvf/state/logs/tmp`；game 的 RSA 文件和 Auction / Point 的 `iteminfo.dat` 是外部集成文件。
 
