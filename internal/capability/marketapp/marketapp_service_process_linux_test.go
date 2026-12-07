@@ -8,20 +8,30 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 )
+
+const marketServiceFixtureArg = "--market-service-fixture"
+
+func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && os.Args[1] == marketServiceFixtureArg {
+		// Act as a live service until the parent stops the copied executable.
+		time.Sleep(30 * time.Second)
+		return
+	}
+	os.Exit(m.Run())
+}
 
 func startMarketServiceFixture(t *testing.T, imagePath string) *os.Process {
 	t.Helper()
-	image, err := os.ReadFile("/bin/sleep")
+	image, err := os.ReadFile("/proc/self/exe")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(imagePath, image, 0700); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(imagePath, "30")
-	// Multicall builds select sleep by argv[0]. The executable path identifies the service.
-	cmd.Args[0] = "sleep"
+	cmd := exec.Command(imagePath, marketServiceFixtureArg)
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
