@@ -134,10 +134,10 @@ func IntersectRectangles(rectangles []shared.MapRectangle, bounds shared.MapRect
 	out := make([]shared.MapRectangle, 0, len(rectangles))
 	for _, rectangle := range rectangles {
 		intersection := shared.MapRectangle{
-			XMin: maxInt(rectangle.XMin, bounds.XMin),
-			XMax: minInt(rectangle.XMax, bounds.XMax),
-			YMin: maxInt(rectangle.YMin, bounds.YMin),
-			YMax: minInt(rectangle.YMax, bounds.YMax),
+			XMin: max(rectangle.XMin, bounds.XMin),
+			XMax: min(rectangle.XMax, bounds.XMax),
+			YMin: max(rectangle.YMin, bounds.YMin),
+			YMax: min(rectangle.YMax, bounds.YMax),
 		}
 		if ValidRectangle(intersection) {
 			out = append(out, intersection)
@@ -175,18 +175,4 @@ func randomPointFromNormalized(env RangeRandom, rectangles []shared.MapRectangle
 
 func RandomPointInMap(env RangeRandom, mp shared.MapCatalogItem) (x, y int, ok bool) {
 	return RandomPoint(env, MapRectangles(mp))
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

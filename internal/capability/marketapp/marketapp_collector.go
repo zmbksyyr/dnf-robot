@@ -224,7 +224,7 @@ func (r SQLRepository) DeleteAveragePrices(dbName string) (int64, error) {
 func (a *App) appendCollectActions(rows []collectRow, result *PlanResult) {
 	cfg := a.configSnapshot()
 	for i, row := range rows {
-		buyerID := cfg.SystemOwner.BuyerBase + uint32(i%maxInt(cfg.SystemOwner.RotateEvery, 1))
+		buyerID := cfg.SystemOwner.BuyerBase + uint32(i%max(cfg.SystemOwner.RotateEvery, 1))
 		result.Actions = append(result.Actions, Action{
 			Market:       row.Market,
 			Kind:         "collect",
@@ -352,11 +352,4 @@ func (a *App) collectOnce(ctx context.Context, req CollectRequest) (JobSummary, 
 	a.setLastJob(job)
 	a.appendLog(LogEvent{Type: "job_end", JobID: job.ID, Status: job.Status, Summary: job.Plan, Message: job.Error})
 	return job, firstErr
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

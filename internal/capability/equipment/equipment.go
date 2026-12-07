@@ -643,8 +643,8 @@ func WriteEquipSlot(dst []byte, item shared.EquipmentCatalogItem, rng *rand.Rand
 	dst[0] = 0x00
 	dst[1] = 0x01
 	binary.LittleEndian.PutUint32(dst[2:6], uint32(item.ID))
-	intensifyMin := maxInt(opt.IntensifyMin, 7)
-	intensifyMax := maxInt(opt.IntensifyMax, intensifyMin)
+	intensifyMin := max(opt.IntensifyMin, 7)
+	intensifyMax := max(opt.IntensifyMax, intensifyMin)
 	intensify := foundrand.BetweenAtLeast(rng, intensifyMin, intensifyMax)
 	if item.ItemType == 1 {
 		intensify = foundrand.BetweenAtLeast(rng, 8, 15)
@@ -744,11 +744,4 @@ func safeRandIntn(randIntn func(int) int, n int) int {
 		return 0
 	}
 	return v
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }

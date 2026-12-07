@@ -3,6 +3,7 @@ package dnf
 import (
 	"encoding/binary"
 	"strconv"
+	"strings"
 )
 
 func (r *RobotVo) SendMsg(buf []byte) bool {
@@ -22,9 +23,9 @@ func (r *RobotVo) SendPublicMessage(msgType int, msg []byte) {
 	if sendMsgType == 0 {
 		sendMsgType = 0x03
 	}
-	if basePos := findSubstring(msgStr, "ext("); basePos >= 0 {
+	if basePos := strings.Index(msgStr, "ext("); basePos >= 0 {
 		fPos := basePos + 4
-		if endP := findSubstring(msgStr[fPos:], ")"); endP >= 0 {
+		if endP := strings.Index(msgStr[fPos:], ")"); endP >= 0 {
 			if t, err := strconv.Atoi(msgStr[fPos : fPos+endP]); err == nil {
 				sendMsgType = byte(t)
 			}
@@ -48,13 +49,4 @@ func (r *RobotVo) sendPublicMessagePacket(msgType, flag byte, msg []byte) {
 	if err == nil {
 		r.SendMsg(pkt)
 	}
-}
-
-func findSubstring(s, substr string) int {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return i
-		}
-	}
-	return -1
 }

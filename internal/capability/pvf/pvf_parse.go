@@ -4,6 +4,7 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,7 +56,7 @@ func resolvePVFItemSetKeys(items []shared.EquipmentCatalogItem, setInfo map[int]
 		if info.masterID > 0 {
 			masterFor[item.ID] = info.masterID
 		}
-		if !containsInt(info.memberIDs, item.ID) {
+		if !slices.Contains(info.memberIDs, item.ID) {
 			continue
 		}
 		masterIDs[item.ID] = true
@@ -312,15 +313,6 @@ func pvfSectionInts(body, tag string) []int {
 		return out
 	}
 	return nil
-}
-
-func containsInt(values []int, want int) bool {
-	for _, value := range values {
-		if value == want {
-			return true
-		}
-	}
-	return false
 }
 
 func explicitPVFSetKey(body string) string {
