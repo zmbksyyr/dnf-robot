@@ -74,7 +74,7 @@ func (r *SQLRepository) EnsureAccount(uid int, innerIP string) error {
 		{"d_taiwan.member_white_account", map[string]interface{}{"m_id": uid}},
 		{"taiwan_login.allow_proxy_user", map[string]interface{}{"m_id": uid}},
 		{"taiwan_login.churn_member_info", map[string]interface{}{"m_id": uid, "play_info": "000000000000000000000000000011"}},
-		{"taiwan_login.login_account_3", map[string]interface{}{"m_id": uid, "m_channel_no": "3011"}},
+		{"taiwan_login.login_account_3", map[string]interface{}{"m_id": uid, "m_channel_no": shared.DefaultChannelNo}},
 		{"taiwan_login.member_play_info", map[string]interface{}{"occ_date": time.Now().Format("2006-01-02 15:04:05"), "m_id": uid, "server_id": 1}},
 		{"taiwan_billing.cash_cera", map[string]interface{}{"account": account, "cera": 0, "mod_tran": 0, "mod_date": time.Now(), "reg_date": time.Now()}},
 		{"taiwan_billing.cash_cera_point", map[string]interface{}{"account": account, "cera_point": 0, "mod_date": time.Now(), "reg_date": time.Now()}},
