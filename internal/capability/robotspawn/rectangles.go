@@ -177,15 +177,6 @@ func RandomPointInMap(env RangeRandom, mp shared.MapCatalogItem) (x, y int, ok b
 	return RandomPoint(env, MapRectangles(mp))
 }
 
-func PointInMap(mp shared.MapCatalogItem, x, y int) bool {
-	for _, rectangle := range MapRectangles(mp) {
-		if RectangleContains(rectangle, x, y) {
-			return true
-		}
-	}
-	return false
-}
-
 func minInt(a, b int) int {
 	if a < b {
 		return a

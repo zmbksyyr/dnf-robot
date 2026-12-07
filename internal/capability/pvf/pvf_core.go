@@ -412,12 +412,6 @@ func writePVFItemInfoExports(configDir string, archive *pvfArchive, equipment, s
 	return nil
 }
 
-func ExportPVFItemInfoDAT(pvfPath, configDir string) (string, error) {
-	exportMu.Lock()
-	defer exportMu.Unlock()
-	return exportPVFItemInfoDAT(pvfPath, configDir)
-}
-
 func exportPVFItemInfoDAT(pvfPath, configDir string) (string, error) {
 	if strings.TrimSpace(pvfPath) == "" {
 		return "", fmt.Errorf("pvf path is empty")

@@ -175,10 +175,6 @@ func antiEnvelopeHeader(data []byte) (packetSize int, keySeed, cryptoType, check
 	return 0, 0, 0, 0, false
 }
 
-func (c *DNFCipher) GetTotalKeyLength() int {
-	return c.keySize
-}
-
 func (c *DNFCipher) CRC32(crc uint32, data []byte) uint32 {
 	crc = ^crc
 	for _, b := range data {
@@ -200,8 +196,4 @@ func buildDNFCRCTable() [256]uint32 {
 		}
 	}
 	return table
-}
-
-func (c *DNFCipher) MakeChecksumTo1Byte(data []byte) {
-	data[0] ^= data[2] ^ data[1] ^ data[3] ^ 0x18
 }

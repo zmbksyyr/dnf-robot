@@ -30,12 +30,6 @@ func (t *TeaCipher) BlockSize() int {
 	return 8
 }
 
-func (t *TeaCipher) ResetChain() {
-	for i := range t.chain {
-		t.chain[i] = 0
-	}
-}
-
 func (t *TeaCipher) SetMode(mode int) {
 	t.mode = mode
 }

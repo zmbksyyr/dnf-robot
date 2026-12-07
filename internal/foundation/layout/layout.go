@@ -118,10 +118,7 @@ func (p Paths) StdoutLog() string     { return categorizedPath(p.Logs, "stdout.l
 func (p Paths) StartErrorLog() string { return categorizedPath(p.Logs, "start_error.log") }
 func (p Paths) MarketLog() string     { return categorizedPath(p.Logs, "market.jsonl") }
 
-func (p Paths) StorePointCache() string  { return categorizedPath(p.State, "store_points_cache.json") }
-func (p Paths) StorePointActive() string { return categorizedPath(p.State, "store_points_active.json") }
-func (p Paths) MailNotifyCursor() string { return categorizedPath(p.State, "mail_notify_cursor.json") }
-
+func (p Paths) StorePointCache() string { return categorizedPath(p.State, "store_points_cache.json") }
 func categorizedPath(dir, name string) string {
 	if strings.TrimSpace(dir) == "" || !isAbsoluteRoot(dir) {
 		return ""
