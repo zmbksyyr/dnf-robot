@@ -20,6 +20,7 @@ import (
 	"robot/internal/capability/marketapp"
 	"robot/internal/foundation/config"
 	"robot/internal/foundation/dbstatus"
+	"robot/internal/foundation/envfacts"
 	"robot/internal/foundation/hostprofile"
 	"robot/internal/foundation/layout"
 	"robot/internal/foundation/process"
@@ -71,7 +72,7 @@ const (
 	diagError = "error"
 
 	diagnosticsDFGameRJSPath     = "/dp2/df_game_r.js"
-	diagnosticsServerRunPath     = "/root/run"
+	diagnosticsServerRunPath     = envfacts.RootRun
 	diagnosticsAuctionGuardBegin = "// DP2_AUCTION_SEARCH_HOOK_GUARD_BEGIN"
 	diagnosticsAuctionGuardEnd   = "// DP2_AUCTION_SEARCH_HOOK_GUARD_END"
 )

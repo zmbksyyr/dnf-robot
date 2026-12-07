@@ -8,10 +8,11 @@ import (
 	"strings"
 
 	"robot/internal/foundation/atomicfile"
+	"robot/internal/foundation/envfacts"
 	"robot/internal/foundation/serviceinit"
 )
 
-const defaultDNFServiceRoot = "/home/neople"
+const defaultDNFServiceRoot = envfacts.GameRoot
 
 var discoverInitialExternalPorts = serviceinit.DiscoverExternalPorts
 
@@ -99,7 +100,7 @@ func decodeSysConfig(ini *INIConfig) (*SysConfig, error) {
 	cfg.PartyRoute0Port = dec.Int("Ports", "PartyRoute0", 5063)
 
 	// [Robot] section
-	cfg.DFGameR = dec.String("Robot", "DfGameR", "/home/neople/game/df_game_r")
+	cfg.DFGameR = dec.String("Robot", "DfGameR", envfacts.GameBinary)
 	cfg.RobotInnerIP = dec.String("Robot", "RobotInnerIp", "10.0.0.1")
 	cfg.RobotConnectIPSetting = strings.TrimSpace(dec.String("Robot", "RobotConnectIp", "auto"))
 	if cfg.RobotConnectIPSetting == "" {
@@ -247,7 +248,7 @@ func generateDefaultConfig(path string) error {
 		"",
 		"[Robot]",
 		"# df_game_r path, used for runtime self-check and PVF export.",
-		"DfGameR = /home/neople/game/df_game_r",
+		"DfGameR = "+envfacts.GameBinary,
 		"# Inner game IP written into robot login data.",
 		"RobotInnerIp = 10.0.0.1",
 		"# Game connection host. Use auto to resolve the primary local IPv4 at runtime.",
@@ -257,7 +258,7 @@ func generateDefaultConfig(path string) error {
 		"",
 		"[Services]",
 		"# Common root containing game, auction, point, and relay directories.",
-		"Root = /home/neople",
+		"Root = "+envfacts.GameRoot,
 		"# Script used to discover native service launch commands.",
 		"RunScript = /root/run",
 		"# Native services are local by default; set explicit hosts for split deployments.",

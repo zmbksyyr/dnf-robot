@@ -19,6 +19,7 @@ import (
 
 	"robot/internal/foundation/atomicfile"
 	foundationconfig "robot/internal/foundation/config"
+	"robot/internal/foundation/envfacts"
 )
 
 const (
@@ -131,7 +132,7 @@ func (s *Server) handleServerScript(w http.ResponseWriter, r *http.Request) {
 	script := ""
 	runScript := strings.TrimSpace(s.cfg.ServiceRunScript)
 	if runScript == "" {
-		runScript = "/root/run"
+		runScript = envfacts.RootRun
 	}
 	switch strings.TrimSpace(req.Action) {
 	case "run":

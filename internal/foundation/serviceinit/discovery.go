@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"robot/internal/foundation/envfacts"
 )
 
 const (
-	DefaultRunScript = "/root/run"
+	DefaultRunScript = envfacts.RootRun
 	DefaultHomeRoot  = "/home"
 )
 

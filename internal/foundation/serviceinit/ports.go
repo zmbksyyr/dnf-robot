@@ -7,9 +7,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"robot/internal/foundation/envfacts"
 )
 
-const defaultServiceRoot = "/home/neople"
+const defaultServiceRoot = envfacts.GameRoot
 
 type PortValue struct {
 	Port   int
